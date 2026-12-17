@@ -51,6 +51,10 @@ class Settings(Model):
     forecast_days: StrictInt = Field(gt=0)
     poll_minutes: StrictInt = Field(gt=0)
     max_age_minutes: StrictInt = Field(gt=0)
+    grid_max_age_minutes: StrictInt | None = Field(default=None, gt=0)
+    alert_snapshot_minutes: StrictInt = Field(default=30, gt=0)
+    observation_max_age_minutes: StrictInt = Field(default=120, gt=0)
+    mop_max_age_minutes: StrictInt = Field(default=720, gt=0)
     windows: tuple[Window, ...] = Field(min_length=1)
     limits: Limits
 

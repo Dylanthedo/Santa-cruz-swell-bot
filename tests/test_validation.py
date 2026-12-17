@@ -1,0 +1,250 @@
+import json
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+
+from swellbot.config import Settings
+from swellbot.evaluate import evaluate
+from swellbot.hazards import alert_pages, covers
+from swellbot.history import open_history
+from swellbot.models import MarineForecast, Status
+from swellbot.mop import samples
+from swellbot.normalize import Observation, grid
+from swellbot.providers import NWS, Point
+from swellbot.service import run_once
+from swellbot.verification import wave_pair
+
+CFG = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+NOW = datetime(2026, 1, 1, 13, tzinfo=UTC)
+H = timedelta(hours=1)
+POINT = Point(latitude=36.934, longitude=-122.034)
+ROW = MarineForecast(
+    source="NWS grid",
+    product="grid",
+    location=POINT.key,
+    issued_at=NOW,
+    retrieved_at=NOW,
+    valid_from=NOW + H,
+    valid_until=NOW + 10 * H,
+    hazards=(),
+    **CFG.limits.model_dump(),
+)
+
+
+def test_location_and_freshness() -> None:
+    assert evaluate([ROW], NOW, CFG, location=POINT.key)[0].status == Status.FAVORABLE
+    assert evaluate([ROW], NOW, CFG, location="different")[0].status == Status.UNKNOWN
+    old = ROW.model_copy(update={"issued_at": NOW - H})
+    assert (
+        evaluate([old], NOW, CFG.model_copy(update={"grid_max_age_minutes": 45}))[
+            0
+        ].status
+        == Status.UNKNOWN
+    )
+    assert (
+        evaluate([ROW.model_copy(update={"hazards": None})], NOW, CFG)[0].status
+        == Status.UNKNOWN
+    )
+
+
+@pytest.mark.parametrize("hour", [1, 7, 10])
+def test_half_open(hour: int) -> None:
+    warning = ROW.model_copy(
+        update={
+            "valid_from": NOW + hour * H,
+            "valid_until": NOW + (hour + 1) * H,
+            "hazards": ("Gale Warning",),
+        }
+    )
+    first, second = evaluate([ROW, warning], NOW, CFG)[:2]
+    assert (first.status == Status.BLOCKED) == (hour < 7)
+    assert (second.status == Status.BLOCKED) == (hour < 10)
+
+
+def test_isolate_layers() -> None:
+    def layer(unit: str) -> dict:
+        return {
+            "uom": unit,
+            "values": [
+                {"value": None},
+                {"value": -1, "validTime": NOW.isoformat() + "/PT2H"},
+                {"value": 1, "validTime": NOW.isoformat() + "/PT1H"},
+            ],
+        }
+
+    raw = json.dumps(
+        {
+            "properties": {
+                "updateTime": NOW.isoformat(),
+                "windSpeed": layer("bad"),
+                "primarySwellHeight": layer("wmoUnit:m"),
+                "windDirection": layer("wmoUnit:degree_(angle)"),
+                "wavePeriod": layer("nwsUnit:s"),
+            }
+        }
+    )
+    errors: list[str] = []
+    rows = grid(raw, NOW, location=POINT.key, findings=errors)
+    assert len(rows) == 3 and all(
+        r.location == POINT.key and r.wind_knots is None for r in rows
+    )
+    assert any(r.primary_swell_ft == pytest.approx(1 / 0.3048) for r in rows)
+    assert {
+        "windSpeed unsupported unit",
+        "wavePeriod[0] null",
+        "windDirection[1] invalid record",
+    } <= set(errors)
+
+
+def test_interval_coverage() -> None:
+    assert covers([(NOW, NOW + 2 * H), (NOW + H, NOW + 3 * H)], NOW, NOW + 3 * H)
+    assert not covers([(NOW, NOW + H), (NOW + 2 * H, NOW + 3 * H)], NOW, NOW + 3 * H)
+
+
+def page(*features: dict) -> str:
+    return json.dumps(
+        {
+            "updated": NOW.isoformat(),
+            "type": "FeatureCollection",
+            "features": [{"properties": p} for p in features],
+        }
+    )
+
+
+ALERT = {
+    "id": "initial",
+    "status": "Actual",
+    "event": "Gale Warning",
+    "sent": (NOW - H).isoformat(),
+    "effective": NOW.isoformat(),
+    "expires": (NOW + 4 * H).isoformat(),
+    "messageType": "Alert",
+}
+
+
+@pytest.mark.parametrize("kind", ["Update", "Cancel"])
+def test_cap_references(kind: str) -> None:
+    new = ALERT | {
+        "id": "later",
+        "messageType": kind,
+        "sent": NOW.isoformat(),
+        "references": [{"identifier": "initial"}],
+    }
+    rows, bad = alert_pages(
+        [(page(ALERT), NOW, "alerts"), (page(new), NOW, "alerts:1")], POINT.key, NOW
+    )
+    assert not bad and len(rows) == int(kind == "Update")
+    assert all(row.issued_at == NOW for row in rows)
+
+
+def test_expired_and_wrong_zone() -> None:
+    assert alert_pages([(page(ALERT), NOW, "zone_alerts")], POINT.key, NOW) == (
+        [],
+        True,
+    )
+    assert alert_pages([(page(ALERT), NOW, "alerts")], POINT.key, NOW + 5 * H) == (
+        [],
+        True,
+    )
+
+
+@pytest.mark.parametrize("trusted", [True, False])
+def test_pages_and_timestamps(tmp_path: Path, trusted: bool) -> None:
+    def send(request: httpx.Request) -> httpx.Response:
+        url = request.url
+        assert url.host != "example.invalid"
+        if url.path == "/alerts/active":
+            if "cursor" in url.params:
+                return httpx.Response(200, text=page(ALERT))
+            base = NWS if trusted else "https://example.invalid"
+            return httpx.Response(
+                200,
+                json=json.loads(page())
+                | {
+                    "pagination": {
+                        "next": base + "/alerts/active?point=" + POINT.key + "&cursor=2"
+                    }
+                },
+            )
+        if url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "properties": {"forecastGridData": NWS + "/gridpoints/MTR/91,65"}
+                },
+            )
+        if url.path.startswith("/gridpoints/"):
+            return httpx.Response(
+                200, json={"properties": {"gridId": "MTR", "gridX": 92, "gridY": 65}}
+            )
+        return httpx.Response(404)
+
+    ticks = iter(NOW + timedelta(seconds=i) for i in range(20))
+    with (
+        closing(open_history(tmp_path / "test.db")) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        result = run_once(db, CFG, POINT, client, lambda: next(ticks))[0]
+        assert result.status == (Status.BLOCKED if trusted else Status.UNKNOWN)
+        assert "grid mismatch" in result.diagnostics
+        assert ("alerts pagination" in result.diagnostics) != trusted
+        raw = db.execute("SELECT products FROM runs").fetchone()[0]
+        times = json.loads(json.loads(raw)["normalized_retrieved"])
+        assert times["point"] != times["grid"]
+
+
+def test_wave_pair_requires_comparability() -> None:
+    obs = Observation(
+        source="NDBC 46269",
+        observed_at=NOW + H,
+        retrieved_at=NOW + 2 * H,
+        wind_knots=None,
+        gust_knots=None,
+        wave_ft=ROW.wave_ft,
+    )
+    pair = wave_pair(ROW, obs)
+    assert pair and pair.error_ft == 0 and pair.lead_seconds == 3600
+    assert wave_pair(ROW, obs.model_copy(update={"source": "NDBC 46236"})) is None
+    assert wave_pair(ROW.model_copy(update={"retrieved_at": NOW + H}), obs) is None
+    assert wave_pair(ROW.model_copy(update={"valid_until": NOW + H}), obs) is None
+
+
+def test_mop_shape_and_qc() -> None:
+    metadata = 'String title "SC150"; String date_created "1970-01-01T00:00Z"; String time_coverage_start "1970-01-01T00:00Z"; String time_coverage_end "1970-01-02T00:00Z";'
+    for key, unit in {
+        "waveTime": "seconds since 1970-01-01 00:00:00 UTC",
+        "waveTimeBounds": "seconds since 1970-01-01 00:00:00 UTC",
+        "waveHs": "meter",
+        "waveDp": "degreeT",
+        "waveTp": "second",
+        "metaWaterDepth": "meter",
+    }.items():
+        metadata += f'{key} {{ String units "{unit}"; }} '
+    data = """SC150_forecast.nc;
+metaLatitude, 36.94408
+metaLongitude, -122.02505
+metaWaterDepth, 15.03
+waveTime[2]
+1800,12600
+waveTimeBounds[2][2]
+[0], 0, 3600
+[1], 10800, 14400
+waveFlagPrimary[2]
+1,4
+waveHs[2]
+0.3048,-999.99
+waveTp[2]
+1,1
+waveDp[2]
+360,360"""
+    (row,) = samples(metadata, data, NOW)
+    assert (
+        row.wave_ft == 1
+        and row.location == "SC150"
+        and row.valid_until - row.valid_from == H
+    )
+    with pytest.raises(ValueError):
+        samples(metadata, data.replace("15.03", "20"), NOW)

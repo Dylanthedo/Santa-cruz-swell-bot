@@ -32,7 +32,7 @@ uv run swellbot --config config.example.yaml --once --point LAT LON
 
 Use `--watch` instead of `--once` for foreground polling. Stop with Ctrl+C. Missed intervals are skipped. Monitors using the same local database share an exclusive lock. Use a dedicated database via `--database` or the default `swellbot.sqlite3`. The database includes source snapshots, normalized context, results and local previews. No history pruning or outbound sender runs.
 
-**Live results are restricted to UNKNOWN and BLOCKED.** Active alerts cannot clear future hours. See [the report](docs/OVERNIGHT_REPORT.md) for validation gaps. The pure evaluator can exercise all four statuses with complete evidence. The console prints reasons and SQLite stores worst values and source intervals. Buoys and tides supply context only.
+**Live results are restricted to UNKNOWN and BLOCKED.** Active alerts cannot clear future hours. See [the validation report](docs/VALIDATION_REPORT.md) for validation gaps. The pure evaluator can exercise all four statuses with complete evidence. The console prints reasons and SQLite stores worst values and source intervals. Buoys and tides supply context only.
 
 ## Development checks
 
@@ -43,3 +43,7 @@ uv run ruff format --check .
 ```
 
 See [the proposed architecture](docs/DESIGN.md) and [project instructions](AGENTS.md).
+
+## Phase 9 validation
+
+Read-only monitoring also checks the discovered Monterey Bay zone, Point Santa Cruz buoy availability and direct CDIP SC150 model cells. These research locations do not define the rental area. Product diagnostics separate stale or missing evidence from a successful active-alert check. Per-window grid checks do not clear future hazards. Review [source ages, time bounds and outstanding decisions](docs/VALIDATION_REPORT.md) before interpreting the results.
