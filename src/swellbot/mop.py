@@ -44,20 +44,32 @@ def samples(
         -122.02505,
     ) or not 15 <= scalar("metaWaterDepth") <= 15.1:
         raise ValueError("MOP geography changed")
-    arrays = dict(re.findall(r"^(\w+)\[\d+\]\n([^\n]+)", ascii_data, re.M))
+    coverage_start = instant(attribute("time_coverage_start"))
+    coverage_end = instant(attribute("time_coverage_end"))
+    headers = re.findall(r"^waveTimeBounds\[(\d+)\]\[2\]$", ascii_data, re.M)
     bounds = re.findall(r"^\[(\d+)\], (\d+), (\d+)$", ascii_data, re.M)
-    columns = [
-        arrays[name].split(",")
-        for name in ("waveTime", "waveFlagPrimary", "waveHs", "waveTp", "waveDp")
-    ]
+    if headers != [str(len(bounds))]:
+        raise ValueError("Invalid MOP bounds dimensions")
+    columns = []
+    for name in ("waveTime", "waveFlagPrimary", "waveHs", "waveTp", "waveDp"):
+        matches = re.findall(rf"^{name}\[(\d+)\]\n([^\n]+)", ascii_data, re.M)
+        if len(matches) != 1 or int(matches[0][0]) != len(bounds):
+            raise ValueError("Invalid MOP array dimensions")
+        columns.append(matches[0][1].split(","))
+    previous_end = coverage_start
     records = []
     for i, ((index, a, b), stamp, qc, hs, tp, dp) in enumerate(
         zip(bounds, *columns, strict=True)
     ):
         start = datetime.fromtimestamp(int(a), UTC)
         end = datetime.fromtimestamp(int(b), UTC)
-        if i != int(index) or not int(a) <= int(stamp) < int(b):
+        if (
+            i != int(index)
+            or not previous_end <= start < end <= coverage_end
+            or not int(a) <= int(stamp) < int(b)
+        ):
             raise ValueError("invalid MOP bounds")
+        previous_end = end
         if int(qc) != 1:
             continue
         records.append(
@@ -74,10 +86,6 @@ def samples(
                 peak_direction_deg=float(dp),
             )
         )
-    if (
-        not records
-        or records[0].valid_from < instant(attribute("time_coverage_start"))
-        or records[-1].valid_until > instant(attribute("time_coverage_end"))
-    ):
-        raise ValueError("inconsistent MOP snapshot")
+    if not records:
+        raise ValueError("No usable MOP samples")
     return records

@@ -46,3 +46,11 @@ The provisional age limits are configurable. Grid age uses updateTime with a 180
 An in-memory live run at 23:44:09–10 UTC produced 283 grid records, 80 separate MOP samples and 14 UNKNOWN windows. Grid age exceeded 180 minutes. The 46269 outage remained visible. The above is a historical probe, not a current forecast. Offline tests use controlled inputs, including complete preference equality and missing or conflicting evidence. No outbound sender is enabled.
 
 The offline wave_pair helper accepts only an earlier NWS prediction at the published 46269 point and that station's subsequent wave observation within the half-open validity interval. It records issuance lead and signed error in feet. No valid local pairs were available. No skill, bias, safety or threshold calibration claim is possible. Before operational use, obtain operator boundaries, verify grid and transect relevance and the full regional hazard catalog, confirm product ages and comparable averaging periods, and collect independent prospective matchups across lead times. Owner review is required before any relaxation of the gate.
+
+## PR #2 review corrections
+
+An Update or Cancel may supersede earlier alerts only after its complete reference list passes validation. Mixed valid and invalid references leave the previous warning in effect and mark evidence incomplete. A recognizable positive warning is retained even when its replacement links are unusable.
+
+Continuation URLs must stay on the same HTTPS NWS active-alert endpoint with exactly the original point or zone selection and a single nonempty cursor. An altered, duplicate or unknown filter stops pagination, marks the query incomplete and preserves warnings from preceding pages.
+
+The SC150 parser checks declared array sizes, every cell's metadata bounds, chronological order, non-overlap and prediction time before applying QC. Actual gaps remain missing. **Consistency of the separate metadata and forecast reads remains unverified.** These structural checks cannot prove both came from the same model run. MOP remains contextual only.

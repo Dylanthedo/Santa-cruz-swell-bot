@@ -27,6 +27,33 @@ def alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
     return rows, bad or bool(json.loads(raw).get("pagination"))
 
 
+def _reference_ids(message: dict, sent: datetime) -> set[str]:
+    """Validate the entire CAP operation before superseding any prior ID."""
+    message_id = message["id"]
+    refs = message["references"]
+    if (
+        not isinstance(message_id, str)
+        or not message_id.strip()
+        or not isinstance(refs, list)
+        or not refs
+    ):
+        raise ValueError("Invalid CAP lifecycle message")
+    ids = set()
+    for ref in refs:
+        key = ref["identifier"]
+        if (
+            not isinstance(key, str)
+            or not key.strip()
+            or key != key.strip()
+            or key == message_id
+        ):
+            raise ValueError("Invalid CAP reference")
+        if "sent" in ref and instant(ref["sent"]) >= sent:
+            raise ValueError("Invalid CAP chronology")
+        ids.add(key)
+    return ids
+
+
 def alert_pages(
     pages: list[tuple[str, datetime, str]], location: str | None, now: datetime
 ) -> tuple[list[MarineForecast], bool]:
@@ -80,11 +107,7 @@ def alert_pages(
                         incomplete = True
                         continue
                 if kind in {"Cancel", "Update"}:
-                    refs = p["references"]
-                    if not refs:
-                        incomplete = True
-                    for ref in refs:
-                        key = ref["identifier"]
+                    for key in _reference_ids(p, sent):
                         replaced[key] = max(sent, replaced.get(key, sent))
             except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
                 incomplete = True

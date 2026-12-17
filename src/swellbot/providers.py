@@ -79,12 +79,18 @@ def collect(
                     return
                 url = page["pagination"]["next"]
                 parsed = urlsplit(url)
-                query = parse_qs(parsed.query)
+                query = parse_qs(
+                    parsed.query, keep_blank_values=True, strict_parsing=True
+                )
+                cursors = query.pop("cursor", [])
                 if not (
                     parsed.scheme == "https"
                     and parsed.netloc == "api.weather.gov"
-                    and parsed.path in {"/alerts", "/alerts/active"}
-                    and query.get(filter_key) == [value]
+                    and parsed.path == "/alerts/active"
+                    and not parsed.fragment
+                    and query == {filter_key: [value]}
+                    and len(cursors) == 1
+                    and cursors[0].strip()
                     and url not in seen
                 ):
                     break
