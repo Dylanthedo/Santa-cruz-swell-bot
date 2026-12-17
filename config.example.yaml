@@ -1,0 +1,14 @@
+timezone: America/Los_Angeles
+forecast_days: 7
+poll_minutes: 30
+# Provisional until provider update intervals are verified.
+max_age_minutes: 180
+windows:
+  - {start: 6, end: 12}
+  - {start: 6, end: 15}
+limits:
+  wind_knots: 5
+  gust_knots: 8
+  wave_ft: 2
+  chop_ft: 1
+  visibility_nm: 5
