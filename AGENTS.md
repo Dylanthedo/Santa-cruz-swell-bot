@@ -1,6 +1,6 @@
 # Santa Cruz SwellBot project instructions
 
-Build for small rental skiff fishing near Santa Cruz Municipal Wharf. Follow docs/DESIGN.md and the approved phase. Phase 1 covers configuration, data contracts, CLI validation, tests and documentation only. Wait for explicit approval before Phase 2. Never commit or push without authorization.
+Build for small rental skiff fishing near Santa Cruz Municipal Wharf. Follow docs/DESIGN.md and the approved phase. Phases 2–8 are authorized on develop. Commit tested phases locally. Never push, merge, deploy or activate notifications without approval.
 
 - Use Python 3.12, uv and the src/swellbot package. Type all functions. Keep modules independently testable across macOS, Linux and Windows. Prefer the standard library where practical. Avoid unnecessary dependencies and paid AI services.
 - Use Pydantic for validation, safe YAML loading for preferences, HTTPX for future requests and SQLite for history. Keep credentials out of source, config examples, logs and fixtures.
