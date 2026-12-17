@@ -8,7 +8,8 @@ from pathlib import Path
 
 from .config import Settings
 from .evaluate import Result
-from .models import MarineForecast
+from .models import MarineForecast, Status
+from .notifications import preview
 
 
 def open_history(path: Path) -> sqlite3.Connection:
@@ -69,6 +70,11 @@ def save(
             ),
         ).lastrowid
         for result in results:
+            prior = db.execute(
+                "SELECT status FROM results WHERE location=? AND window=? ORDER BY run_id DESC LIMIT 1",
+                (location, result.window),
+            ).fetchone()
+            body = preview(Status(prior[0]) if prior else None, result)
             db.execute(
                 "INSERT INTO results VALUES(?,?,?,?,?,?,?)",
                 (
@@ -81,3 +87,7 @@ def save(
                     result.model_dump_json(),
                 ),
             )
+            if body:
+                db.execute(
+                    "INSERT INTO outbox VALUES(?,?,?)", (run, result.window, body)
+                )

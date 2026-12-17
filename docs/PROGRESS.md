@@ -11,3 +11,5 @@ Started on develop from Phase 1 checkpoint 8d185fd. The approved autonomous run 
 - Phase 5 • Evaluate independent local windows with hazard and uncertainty precedence. 61 tests passed, lint and formatting passed.
 
 - Phase 6 • Persist versioned SQLite run snapshots and atomic window history. 62 tests passed, lint and formatting passed.
+
+- Phase 7 • Queue local transition previews atomically without delivery. 63 tests passed, lint and formatting passed.

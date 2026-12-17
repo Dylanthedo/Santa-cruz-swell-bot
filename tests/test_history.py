@@ -25,3 +25,46 @@ def test_atomic_history(tmp_path: Path) -> None:
         assert db.execute("SELECT count(*) FROM results").fetchone() == (14,)
         with pytest.raises(ValueError):
             save(db, "test", NOW, CFG, {}, [], [], results)
+
+
+def test_local_transition_queue(tmp_path: Path) -> None:
+    from datetime import timedelta
+
+    from swellbot.models import Status
+
+    path = tmp_path / "queue.db"
+    result = evaluate([], NOW, CFG)[0]
+    for i, state in enumerate(
+        [
+            Status.UNKNOWN,
+            Status.FAVORABLE,
+            Status.FAVORABLE,
+            Status.UNKNOWN,
+            Status.UNKNOWN,
+            Status.FAVORABLE,
+            Status.BLOCKED,
+            Status.NOT_IDEAL,
+        ]
+    ):
+        with closing(open_history(path)) as db:
+            save(
+                db,
+                "test",
+                NOW + timedelta(minutes=i),
+                CFG,
+                {},
+                [],
+                [],
+                [result.model_copy(update={"status": state})],
+            )
+    with closing(open_history(path)) as db:
+        bodies = [
+            row[0] for row in db.execute("SELECT body FROM outbox ORDER BY run_id")
+        ]
+        assert [body.split(" | ")[1] for body in bodies] == [
+            "FAVORABLE",
+            "UNKNOWN",
+            "FAVORABLE",
+            "BLOCKED",
+        ]
+        assert all("No guarantee" in body for body in bodies)
