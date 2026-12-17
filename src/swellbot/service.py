@@ -82,6 +82,7 @@ def run_once(
             diagnostics.append(scope + " unavailable")
 
     checked = []
+    grid_events = []
     if "grid" in products:
         raw = products["grid"]
         stamp = received["grid"]
@@ -100,6 +101,7 @@ def run_once(
         else:
             try:
                 warnings, incomplete = grid_alerts(raw, stamp)
+                grid_events = warnings
                 rows.extend(
                     w.model_copy(
                         update={"location": point.key, "product": "grid hazards"}
@@ -108,11 +110,14 @@ def run_once(
                 )
                 if incomplete:
                     failed.append("grid hazards")
-                if now - instant(props["updateTime"]) > timedelta(
+                issued = instant(props["updateTime"])
+                if issued > stamp:
+                    failed.append("grid future issue time")
+                elif now - issued > timedelta(
                     minutes=cfg.grid_max_age_minutes or cfg.max_age_minutes
                 ):
                     failed.append("grid stale")
-                elif not incomplete:
+                elif not incomplete and "grid identity unverified" not in failed:
                     checked = empty_grid_intervals(raw)
             except errors:
                 failed.append("grid hazards")
@@ -154,11 +159,15 @@ def run_once(
     results = evaluate(rows, now, cfg, problems, location=point.key)
     for result in results:
         result.diagnostics = (*diagnostics, *failed)
-        result.grid_hazard_check = (
-            "grid hazard layer checked, no listed event"
-            if covers(checked, result.start, result.end)
-            else "grid hazard clearance incomplete"
-        )
+        if any(
+            event.valid_from < result.end and event.valid_until > result.start
+            for event in grid_events
+        ):
+            result.grid_hazard_check = "grid hazard listed"
+        elif covers(checked, result.start, result.end):
+            result.grid_hazard_check = "grid hazard layer checked, no listed event"
+        else:
+            result.grid_hazard_check = "grid hazard coverage incomplete"
     products.update({"normalized_" + key: value for key, value in context.items()})
     # Retain only the source rows used. Buoy feeds include weeks of older records.
     for name in BUOYS.keys() & products.keys():

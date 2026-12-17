@@ -248,3 +248,83 @@ waveDp[2]
     )
     with pytest.raises(ValueError):
         samples(metadata, data.replace("15.03", "20"), NOW)
+
+
+@pytest.mark.parametrize("case", ["empty", "overlap", "future", "zone", "partial"])
+def test_live_gate_with_full_measurements(tmp_path: Path, case: str) -> None:
+    from swellbot.normalize import FIELDS
+
+    spans = [{"validTime": NOW.isoformat() + "/P8D", "value": []}]
+    if case == "overlap":
+        spans.append(
+            {
+                "validTime": NOW.isoformat() + "/PT3H",
+                "value": [{"phenomenon": "GL", "significance": "W"}],
+            }
+        )
+
+    def send(request: httpx.Request) -> httpx.Response:
+        url = request.url
+        if url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "properties": {
+                        "forecastZone": NWS + "/zones/forecast/PZZ535",
+                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                    }
+                },
+            )
+        if url.path.startswith("/gridpoints/"):
+            props = {
+                "gridId": "MTR",
+                "gridX": 91,
+                "gridY": 65,
+                "updateTime": (
+                    NOW + (H if case == "future" else timedelta())
+                ).isoformat(),
+                "hazards": {"values": spans},
+            }
+            for key, (field, unit, divisor) in FIELDS.items():
+                if field in CFG.limits.model_dump():
+                    props[key] = {
+                        "uom": unit,
+                        "values": [
+                            {
+                                "validTime": NOW.isoformat() + "/P8D",
+                                "value": getattr(CFG.limits, field) * divisor,
+                            }
+                        ],
+                    }
+            if case == "partial":
+                props.pop("visibility")
+            return httpx.Response(200, json={"properties": props})
+        if url.path == "/alerts/active":
+            if case == "zone" and url.params.get("zone") == "PZZ535":
+                return httpx.Response(
+                    200, text=page(ALERT | {"geocode": {"UGC": ["PZZ535"]}})
+                )
+            return httpx.Response(200, text=page())
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(tmp_path / "gate.sqlite")) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        results = run_once(db, CFG, POINT, client, lambda: NOW)
+        assert len(results) == 14 and db.execute(
+            "SELECT count(*) FROM outbox"
+        ).fetchone() == (0,)
+        assert all(r.status == Status.UNKNOWN for r in results[2:])
+        first = results[0]
+        assert first.status == (
+            Status.BLOCKED if case in {"overlap", "zone"} else Status.UNKNOWN
+        )
+        if case == "partial":
+            assert (
+                "missing visibility_nm" in first.reasons and "wind_knots" in first.worst
+            )
+        if case == "empty":
+            assert len(first.worst) == 5 and "missing hazards" in first.reasons
+        if case in {"overlap", "future"}:
+            assert "no listed event" not in str(first.grid_hazard_check)
