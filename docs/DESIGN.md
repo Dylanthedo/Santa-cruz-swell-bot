@@ -2,7 +2,7 @@
 
 ## Scope and boundaries
 
-Phase 1 provides the composition point in `__main__.py`, immutable YAML settings in `config.py`, and normalized forecast and status contracts in `models.py`. The CLI only checks settings. The following pipeline is proposed for later approval.
+Phase 1 provides the composition point in `__main__.py`, immutable YAML settings in `config.py`, and normalized forecast and status contracts in `models.py`. The CLI defaults to offline validation. Phases 2–8 implement the pipeline below with the restrictions in [the development report](OVERNIGHT_REPORT.md). Delivery remains a design proposal.
 
 A scheduled run will capture one aware reference time and one settings snapshot, collect evidence, evaluate each local window, persist results and queue any notifications. Network and database operations stay outside deterministic rules. No AI inference is required.
 

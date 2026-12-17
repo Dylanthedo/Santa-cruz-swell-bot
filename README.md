@@ -1,6 +1,6 @@
 # Santa Cruz SwellBot
 
-SwellBot will monitor marine forecasts for rental skiff fishing near Santa Cruz Municipal Wharf. Phase 1 validates a YAML file and prints its local fishing windows. It does not fetch forecasts, evaluate conditions, store history or send alerts.
+SwellBot will monitor marine forecasts for rental skiff fishing near Santa Cruz Municipal Wharf. The default command validates YAML offline. Opt-in monitoring reads public products and saves local SQLite history. Delivery is disabled.
 
 **These are personal calm-water preferences. They cannot guarantee safe boating.**
 
@@ -18,9 +18,21 @@ The example prints a seven-day horizon and the windows 06:00â€“12:00 and 06:00â€
 
 For local preferences, copy `config.example.yaml` to `config.yaml` with `cp config.example.yaml config.yaml` on macOS or Linux, or `Copy-Item config.example.yaml config.yaml` in PowerShell. Edit the copy and run `uv run swellbot`. The equivalent module command is `uv run python -m swellbot`. A missing or invalid configuration exits with code 2.
 
-Windows use whole local hours and end on the same day, with 24 denoting midnight. Under `limits`, wind and gusts are maxima in knots, local significant wave height and wind chop are maxima in feet, and visibility is a minimum in nautical miles. Polling and freshness fields are validated for future use. The global 180-minute freshness limit is provisional. Provider-specific freshness rules will supplement or replace it. YAML keys must be unique within each mapping, and fishing windows must be distinct.
+Windows use whole local hours and end on the same day, with 24 denoting midnight. Under `limits`, wind and gusts are maxima in knots, local significant wave height and wind chop are maxima in feet, and visibility is a minimum in nautical miles. The global 180-minute freshness limit is provisional. Provider-specific freshness rules will supplement or replace it. YAML keys must be unique within each mapping, and fishing windows must be distinct.
 
-Keep secrets in an ignored local `.env` file. Phase 1 reads no environment credentials.
+Keep secrets in an ignored local `.env` file. No credentials are required.
+
+## Experimental read-only monitoring
+
+Supply an independently verified point as decimal latitude and longitude. No fishing point is bundled. The point is sent to NWS and saved locally. Replace LAT and LON before use.
+
+```sh
+uv run swellbot --config config.example.yaml --once --point LAT LON
+```
+
+Use `--watch` instead of `--once` for foreground polling. Stop with Ctrl+C. Missed intervals are skipped. Monitors using the same local database share an exclusive lock. Use a dedicated database via `--database` or the default `swellbot.sqlite3`. The database includes source snapshots, normalized context, results and local previews. No history pruning or outbound sender runs.
+
+**Live results are restricted to UNKNOWN and BLOCKED.** Active alerts cannot clear future hours. See [the report](docs/OVERNIGHT_REPORT.md) for validation gaps. The pure evaluator can exercise all four statuses with complete evidence. The console prints reasons and SQLite stores worst values and source intervals. Buoys and tides supply context only.
 
 ## Development checks
 

@@ -13,3 +13,5 @@ Started on develop from Phase 1 checkpoint 8d185fd. The approved autonomous run 
 - Phase 6 • Persist versioned SQLite run snapshots and atomic window history. 62 tests passed, lint and formatting passed.
 
 - Phase 7 • Queue local transition previews atomically without delivery. 63 tests passed, lint and formatting passed.
+
+- Phase 8 • Connect opt-in foreground monitoring with outage handling and overlap protection. 68 tests passed, lint and formatting passed.
