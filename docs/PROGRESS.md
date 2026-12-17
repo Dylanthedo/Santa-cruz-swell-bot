@@ -7,3 +7,5 @@ Started on develop from Phase 1 checkpoint 8d185fd. The approved autonomous run 
 - Phase 3 • Normalize grid intervals and separate buoy observations and tide events. 50 tests passed, lint and formatting passed.
 
 - Phase 4 • Check full critical coverage and retain overlapping marine alerts. 53 tests passed, lint and formatting passed.
+
+- Phase 5 • Evaluate independent local windows with hazard and uncertainty precedence. 61 tests passed, lint and formatting passed.
