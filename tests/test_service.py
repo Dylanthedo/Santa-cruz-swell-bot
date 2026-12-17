@@ -75,3 +75,38 @@ def test_polling_skips_missed_tick(
         monitor(tmp_path / "watch.db", CFG, POINT, True)
     sleep.assert_called_once_with(period - 5)
     assert run.call_count == 2
+
+
+def test_grid_warning_survives_other_failures(tmp_path: Path) -> None:
+    from swellbot.providers import NWS
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={"properties": {"forecastGridData": NWS + "/gridpoints/TEST/1,1"}},
+            )
+        if request.url.path.startswith("/gridpoints/"):
+            data = {
+                "updateTime": NOW.isoformat(),
+                "windSpeed": {"uom": "unsupported"},
+                "hazards": {
+                    "values": [
+                        {
+                            "validTime": NOW.isoformat() + "/PT6H",
+                            "value": [{}, {"phenomenon": "SC", "significance": "Y"}],
+                        }
+                    ]
+                },
+            }
+            return httpx.Response(200, json={"properties": data})
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(tmp_path / "run.db")) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        rows = run_once(db, CFG, POINT, client, lambda: NOW)
+        assert rows[0].status == "BLOCKED"
+        assert "Small Craft Advisory" in rows[0].reasons
+        assert rows[2].status == "UNKNOWN"

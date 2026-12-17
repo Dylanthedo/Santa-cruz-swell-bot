@@ -52,3 +52,44 @@ def alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
         except (TypeError, ValueError, KeyError, OverflowError):
             incomplete = True
     return rows, incomplete
+
+
+# Positive evidence only. An empty grid entry cannot certify future coverage.
+GRID_EVENTS = {
+    ("SC", "Y"): "Small Craft Advisory",
+    ("GL", "W"): "Gale Warning",
+    ("SR", "W"): "Storm Warning",
+}
+
+
+def grid_alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
+    from .normalize import interval
+
+    props = json.loads(raw)["properties"]
+    issued = instant(props["updateTime"])
+    rows = []
+    incomplete = False
+    for item in props["hazards"]["values"]:
+        try:
+            start, end = interval(item["validTime"])
+            if not isinstance(item["value"], list):
+                raise ValueError
+        except (TypeError, ValueError, KeyError, OverflowError, AttributeError):
+            incomplete = True
+            continue
+        for code in item["value"]:
+            try:
+                event = GRID_EVENTS[code["phenomenon"], code["significance"]]
+                rows.append(
+                    MarineForecast(
+                        source="NWS grid hazards",
+                        issued_at=issued,
+                        retrieved_at=retrieved,
+                        valid_from=start,
+                        valid_until=end,
+                        hazards=(event,),
+                    )
+                )
+            except (TypeError, ValueError, KeyError, OverflowError):
+                incomplete = True
+    return rows, incomplete

@@ -12,7 +12,7 @@ import httpx
 
 from .config import Settings
 from .evaluate import Result, evaluate
-from .hazards import alerts
+from .hazards import alerts, grid_alerts
 from .history import open_history, save
 from .normalize import buoy, grid, tides
 from .providers import BUOYS, Point, collect
@@ -35,6 +35,23 @@ def run_once(
     now = clock()
     rows = []
     context = {}
+    # Decode grid warnings independently so bad measurement units cannot mask them.
+    if "grid" in products:
+        try:
+            warnings, incomplete = grid_alerts(products["grid"], now)
+            rows.extend(warnings)
+            if incomplete:
+                failed.append("grid hazards")
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            IndexError,
+            OverflowError,
+            AttributeError,
+            RecursionError,
+        ):
+            failed.append("grid hazards")
     for name, raw in products.items():
         try:
             if name == "grid":
@@ -60,7 +77,11 @@ def run_once(
             RecursionError,
         ):
             failed.append(name)
-    problems = [f"unavailable {name}" for name in failed if name in {"alerts", "grid"}]
+    problems = [
+        f"unavailable {name}"
+        for name in failed
+        if name in {"alerts", "grid", "grid hazards"}
+    ]
     problems.append("future hazard coverage unverified")
     results = evaluate(rows, now, cfg, problems)
     products.update({"normalized_" + key: value for key, value in context.items()})

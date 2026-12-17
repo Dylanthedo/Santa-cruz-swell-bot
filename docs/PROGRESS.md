@@ -15,3 +15,5 @@ Started on develop from Phase 1 checkpoint 8d185fd. The approved autonomous run 
 - Phase 7 • Queue local transition previews atomically without delivery. 63 tests passed, lint and formatting passed.
 
 - Phase 8 • Connect opt-in foreground monitoring with outage handling and overlap protection. 68 tests passed, lint and formatting passed.
+
+- Phase 8 review • Preserve explicit NWS grid warnings during independent feed failures. 69 tests passed, lint and formatting passed.
