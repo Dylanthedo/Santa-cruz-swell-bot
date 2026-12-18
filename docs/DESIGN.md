@@ -35,3 +35,7 @@ Use maxima for sustained wind, gusts, significant wave height and chop, and mini
 ## Verification before live use
 
 Confirm the fishing area, provider products, update cadence, source conflict tolerances and hazard mapping. Test gaps, stale and contradictory sources, threshold equality, late deterioration, DST changes, hazard precedence, restart recovery and duplicate delivery suppression using offline fixtures. Keep live integrations disabled until approved.
+
+## Phase 9 evidence policy
+
+See [validation report](VALIDATION_REPORT.md) for geography, per-product age settings, CAP lifecycle and comparability. Each product carries its own receipt time. Query PZZ535 only after point discovery. Decode measurement layers independently. Keep CDIP model cells, NDBC observations and tides out of the NWS evaluator. Empty hazard intervals and successful active checks are diagnostic only. Persist the same window-specific gate reasons and preference breaches shown by the CLI. Offline wave pairs never affect decisions.

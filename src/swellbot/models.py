@@ -28,6 +28,19 @@ class MarineForecast(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     source: Label
+    location: Label | None = None
+    product: Label | None = None
+    native_field: Label | None = None
+    native_unit: Label | None = None
+    wind_direction_deg: Measurement | None = Field(default=None, le=360)
+    primary_swell_ft: Measurement | None = None
+    secondary_swell_ft: Measurement | None = None
+    primary_swell_direction_deg: Measurement | None = Field(default=None, le=360)
+    secondary_swell_direction_deg: Measurement | None = Field(default=None, le=360)
+    wave_period_s: Measurement | None = Field(default=None, gt=0)
+    wave_period2_s: Measurement | None = Field(default=None, gt=0)
+    peak_period_s: Measurement | None = Field(default=None, gt=0)
+    peak_direction_deg: Measurement | None = Field(default=None, le=360)
     issued_at: AwareDatetime
     retrieved_at: AwareDatetime
     valid_from: AwareDatetime

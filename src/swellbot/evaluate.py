@@ -16,6 +16,8 @@ class Result(BaseModel):
     end: AwareDatetime
     status: Status
     reasons: tuple[str, ...]
+    grid_hazard_check: str | None = None
+    diagnostics: tuple[str, ...] = ()
     worst: dict[str, MarineForecast]
 
 
@@ -30,6 +32,8 @@ def evaluate(
     now: datetime,
     cfg: Settings,
     failures: Sequence[str] = (),
+    *,
+    location: str | None = None,
 ) -> list[Result]:
     if now.tzinfo is None:
         raise ValueError("Aware reference time required")
@@ -46,7 +50,9 @@ def evaluate(
             if left or right:
                 issues.add("ambiguous or nonexistent local boundary")
             if start < end:
-                worst, missing, hazards = inspect_window(rows, start, end, now, cfg)
+                worst, missing, hazards = inspect_window(
+                    rows, start, end, now, cfg, location
+                )
                 issues.update(missing)
             else:
                 issues.add("invalid elapsed duration")

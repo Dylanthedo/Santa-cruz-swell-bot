@@ -11,6 +11,21 @@ from pydantic import AwareDatetime, BaseModel
 from .models import MarineForecast, Measurement
 
 FIELDS = {
+    "windDirection": ("wind_direction_deg", "wmoUnit:degree_(angle)", 1),
+    "primarySwellHeight": ("primary_swell_ft", "wmoUnit:m", 0.3048),
+    "secondarySwellHeight": ("secondary_swell_ft", "wmoUnit:m", 0.3048),
+    "primarySwellDirection": (
+        "primary_swell_direction_deg",
+        "wmoUnit:degree_(angle)",
+        1,
+    ),
+    "secondarySwellDirection": (
+        "secondary_swell_direction_deg",
+        "wmoUnit:degree_(angle)",
+        1,
+    ),
+    "wavePeriod": ("wave_period_s", "nwsUnit:s", 1),
+    "wavePeriod2": ("wave_period2_s", "nwsUnit:s", 1),
     "windSpeed": ("wind_knots", "wmoUnit:km_h-1", 1.852),
     "windGust": ("gust_knots", "wmoUnit:km_h-1", 1.852),
     "waveHeight": ("wave_ft", "wmoUnit:m", 0.3048),
@@ -38,33 +53,58 @@ def interval(raw: str) -> tuple[datetime, datetime]:
     return start, start + timedelta(days=d, hours=h, minutes=m, seconds=s)
 
 
-def grid(raw: str, retrieved: datetime) -> list[MarineForecast]:
+def grid(
+    raw: str,
+    retrieved: datetime,
+    *,
+    location: str | None = None,
+    findings: list[str] | None = None,
+) -> list[MarineForecast]:
     props = json.loads(raw)["properties"]
     issued = instant(props["updateTime"])
     records = []
+    errors = []
     for name, (field, unit, divisor) in FIELDS.items():
         layer = props.get(name)
-        if not layer:
+        if (
+            not isinstance(layer, dict)
+            or not isinstance(layer.get("values"), list)
+            or not layer["values"]
+        ):
+            errors.append(f"{name} missing layer")
             continue
-        if layer["uom"] != unit:
-            raise ValueError("Unsupported grid unit")
-        for item in layer["values"]:
-            value = item["value"]
-            if value is None:
-                continue
-            if type(value) not in (int, float):
-                raise ValueError("Invalid grid value")
-            start, end = interval(item["validTime"])
-            records.append(
-                MarineForecast(
-                    source="NWS grid",
-                    issued_at=issued,
-                    retrieved_at=retrieved,
-                    valid_from=start,
-                    valid_until=end,
-                    **{field: value / divisor},
+        if layer.get("uom") != unit:
+            errors.append(f"{name} unsupported unit")
+            continue
+        for index, item in enumerate(layer["values"]):
+            try:
+                value = item["value"]
+                if value is None:
+                    errors.append(f"{name}[{index}] null")
+                    continue
+                if type(value) not in (int, float):
+                    raise ValueError
+                start, end = interval(item["validTime"])
+                records.append(
+                    MarineForecast(
+                        source="NWS grid",
+                        product="grid",
+                        location=location,
+                        native_field=name,
+                        native_unit=unit,
+                        issued_at=issued,
+                        retrieved_at=retrieved,
+                        valid_from=start,
+                        valid_until=end,
+                        **{field: value / divisor},
+                    )
                 )
-            )
+            except (ValueError, TypeError, KeyError, OverflowError, AttributeError):
+                errors.append(f"{name}[{index}] invalid record")
+    if findings is not None:
+        findings.extend(errors)
+    elif not records and errors:
+        raise ValueError("No usable grid measurements")
     return records
 
 

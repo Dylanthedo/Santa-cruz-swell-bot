@@ -23,35 +23,124 @@ SIGNIFICANT = {
 
 
 def alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
-    data = json.loads(raw)
-    if data["type"] != "FeatureCollection" or not isinstance(data["features"], list):
-        raise ValueError("Unexpected alert feed")
-    incomplete = bool(data.get("pagination"))
-    rows = []
-    for feature in data["features"]:
-        try:
-            p = feature["properties"]
-            event = p["event"]
+    rows, bad = alert_pages([(raw, retrieved, "alerts")], None, retrieved)
+    return rows, bad or bool(json.loads(raw).get("pagination"))
+
+
+def _reference_ids(
+    message: dict, sent: datetime, identities: dict[str, dict | None]
+) -> set[str]:
+    """Validate the entire CAP operation before superseding any prior ID."""
+    message_id = message["id"]
+    refs = message["references"]
+    if (
+        not isinstance(message_id, str)
+        or not message_id.strip()
+        or identities.get(message_id) != message
+        or not isinstance(refs, list)
+        or not refs
+    ):
+        raise ValueError("Invalid CAP lifecycle message")
+    ids = set()
+    for ref in refs:
+        key = ref["identifier"]
+        if (
+            not isinstance(key, str)
+            or not key.strip()
+            or key != key.strip()
+            or key == message_id
+        ):
+            raise ValueError("Invalid CAP reference")
+        previous = identities.get(key)
+        if previous is None or previous["messageType"] == "Cancel":
+            raise ValueError("Missing or ambiguous CAP predecessor")
+        issued = instant(previous["sent"])
+        if issued >= sent or ("sent" in ref and instant(ref["sent"]) != issued):
+            raise ValueError("Conflicting CAP issue time")
+        if "sender" in ref:
+            sender = ref["sender"]
             if (
-                p["status"] != "Actual"
-                or p["messageType"] not in {"Alert", "Update"}
-                or event not in SIGNIFICANT
+                not isinstance(sender, str)
+                or not sender.strip()
+                or sender != previous.get("sender")
             ):
+                raise ValueError("Conflicting CAP sender")
+        ids.add(key)
+    return ids
+
+
+def alert_pages(
+    pages: list[tuple[str, datetime, str]], location: str | None, now: datetime
+) -> tuple[list[MarineForecast], bool]:
+    """Resolve explicit CAP references within a geographic query across pages."""
+    incomplete = False
+    rows = []
+    identities: dict[str, dict | None] = {}
+    operations: list[tuple[dict, datetime]] = []
+    for raw, retrieved, product in pages:
+        data = json.loads(raw)
+        if data["type"] != "FeatureCollection" or not isinstance(
+            data["features"], list
+        ):
+            raise ValueError("Unexpected alert feed")
+        for feature in data["features"]:
+            try:
+                p = feature["properties"]
+                kind = p["messageType"]
+                sent = instant(p["sent"])
+                if (
+                    p["status"] != "Actual"
+                    or sent > retrieved
+                    or kind not in {"Alert", "Update", "Cancel"}
+                ):
+                    incomplete = True
+                    continue
+                if product.startswith("zone_alerts") and "PZZ535" not in p.get(
+                    "geocode", {}
+                ).get("UGC", []):
+                    incomplete = True
+                    continue
+                if kind != "Cancel":
+                    event = p["event"]
+                    if event not in SIGNIFICANT:
+                        incomplete = True
+                        continue
+                    expires = instant(p["expires"])
+                    end = instant(p["ends"]) if p.get("ends") else expires
+                    row = MarineForecast(
+                        source="NWS alerts",
+                        location=location,
+                        product=product,
+                        issued_at=sent,
+                        retrieved_at=retrieved,
+                        valid_from=instant(p.get("onset") or p["effective"]),
+                        valid_until=end,
+                        hazards=(event,),
+                    )
+                    if expires > now and end > now:
+                        rows.append((p.get("id"), row))
+                    else:
+                        incomplete = True
+                        continue
+                key = p.get("id")
+                if isinstance(key, str) and key:
+                    if identities.setdefault(key, p) != p:
+                        identities[key] = None
+                        incomplete = True
+                if kind in {"Cancel", "Update"}:
+                    operations.append((p, sent))
+            except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
                 incomplete = True
-                continue
-            rows.append(
-                MarineForecast(
-                    source="NWS alerts",
-                    issued_at=instant(p["sent"]),
-                    retrieved_at=retrieved,
-                    valid_from=instant(p.get("onset") or p["effective"]),
-                    valid_until=instant(p.get("ends") or p["expires"]),
-                    hazards=(event,),
-                )
-            )
-        except (TypeError, ValueError, KeyError, OverflowError):
+    # Later pages can supply a predecessor or reveal a conflicting duplicate.
+    replaced: set[str] = set()
+    for message, sent in operations:
+        try:
+            replaced.update(_reference_ids(message, sent, identities))
+        except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
             incomplete = True
-    return rows, incomplete
+    return [
+        r for key, r in rows if not isinstance(key, str) or key not in replaced
+    ], incomplete
 
 
 # Positive evidence only. An empty grid entry cannot certify future coverage.
@@ -93,3 +182,31 @@ def grid_alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bo
             except (TypeError, ValueError, KeyError, OverflowError):
                 incomplete = True
     return rows, incomplete
+
+
+def empty_grid_intervals(raw: str) -> list[tuple[datetime, datetime]]:
+    """Diagnostic coverage only. Never construct a clearance record."""
+    from .normalize import interval
+
+    spans = []
+    for item in json.loads(raw)["properties"]["hazards"]["values"]:
+        try:
+            if item["value"] == []:
+                spans.append(interval(item["validTime"]))
+        except (KeyError, TypeError, AttributeError, ValueError, OverflowError):
+            continue
+    return sorted(spans)
+
+
+def covers(
+    spans: list[tuple[datetime, datetime]], start: datetime, end: datetime
+) -> bool:
+    if start >= end:
+        return False
+    for left, right in sorted(spans):
+        if left > start:
+            return False
+        start = max(start, right)
+        if start >= end:
+            return True
+    return False

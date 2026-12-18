@@ -13,6 +13,7 @@ def inspect_window(
     end: datetime,
     now: datetime,
     settings: Settings,
+    location: str | None = None,
 ) -> tuple[dict[str, MarineForecast], set[str], set[str]]:
     if any(t.tzinfo is None for t in (start, end, now)):
         raise ValueError("Aware times required")
@@ -30,10 +31,23 @@ def inspect_window(
         b = min(end, row.valid_until.astimezone(UTC))
         if a >= b:
             continue
+        if location is not None and row.location != location:
+            issues.add("location mismatch")
+            continue
+        if row.product == "MOP forecast":
+            issues.add("context only model")
+            continue
         hazards.update(row.hazards or ())
-        if row.retrieved_at.astimezone(UTC) > now or now - row.issued_at.astimezone(
+        age = settings.max_age_minutes
+        stamp = row.issued_at
+        if row.source.startswith("NWS grid"):
+            age = settings.grid_max_age_minutes or age
+        elif row.source == "NWS alerts":
+            stamp = row.retrieved_at
+            age = settings.alert_snapshot_minutes
+        if row.retrieved_at.astimezone(UTC) > now or now - stamp.astimezone(
             UTC
-        ) > timedelta(minutes=settings.max_age_minutes):
+        ) > timedelta(minutes=age):
             issues.add("stale or future evidence")
         spans.append((a, b, row))
     cuts = sorted({start, end} | {t for a, b, _ in spans for t in (a, b)})
