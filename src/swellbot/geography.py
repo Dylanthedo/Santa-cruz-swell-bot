@@ -119,3 +119,19 @@ def assess_area(
             )
         )
     return tuple(checks)
+
+
+def discovery_error(data: dict, point: Point) -> str | None:
+    geometry = data.get("geometry")
+    if geometry is None:
+        return "point geometry missing"
+    if not isinstance(geometry, dict) or geometry.get("type") != "Point":
+        return "point geometry malformed"
+    coords = geometry.get("coordinates")
+    if not isinstance(coords, list) or len(coords) != 2:
+        return "point geometry malformed"
+    try:
+        returned = Point(longitude=coords[0], latitude=coords[1])
+    except ValueError:
+        return "point geometry malformed"
+    return None if returned == point else "point geometry mismatch"
