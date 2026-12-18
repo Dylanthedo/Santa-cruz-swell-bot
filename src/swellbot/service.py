@@ -147,19 +147,36 @@ def run_once(
                 ):
                     failed.append(name + " observation stale or future")
                 context[name] = obs.model_dump_json()
-            elif name == "mop":
-                modeled = samples(products["mop_metadata"], raw, stamp)
-                if now - modeled[0].issued_at > timedelta(
-                    minutes=cfg.mop_max_age_minutes
-                ):
-                    failed.append("mop stale")
-                context[name] = json.dumps([r.model_dump(mode="json") for r in modeled])
             elif name == "tides":
                 context[name] = json.dumps(
                     [t.model_dump(mode="json") for t in tides(raw, stamp)]
                 )
         except errors:
             failed.append(name)
+    missing = [key for key in ("mop_metadata", "mop") if key not in products]
+    if missing:
+        failed.extend(
+            "SC150 missing "
+            + ("metadata" if key == "mop_metadata" else "forecast data")
+            for key in missing
+        )
+    else:
+        try:
+            modeled = samples(
+                products["mop_metadata"],
+                products["mop"],
+                received["mop"],
+                metadata_retrieved=received["mop_metadata"],
+            )
+        except errors:
+            failed.append("SC150 inconsistent or invalid evidence, pairing rejected")
+        else:
+            diagnostics.append("SC150 model run pairing unverified, context only")
+            if now - modeled[0].metadata_created_at > timedelta(
+                minutes=cfg.mop_max_age_minutes
+            ):
+                failed.append("SC150 stale metadata")
+            context["mop"] = json.dumps([r.model_dump(mode="json") for r in modeled])
     diagnostics.extend(
         assess_area(
             cfg.candidate_area, point, now.astimezone(cfg.timezone).date(), zone, cell

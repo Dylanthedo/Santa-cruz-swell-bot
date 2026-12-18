@@ -543,3 +543,58 @@ def test_unconfirmed_update_is_positive_but_cannot_replace() -> None:
     )
     assert bad and len(rows) == 3
     assert ("Storm Warning",) in [r.hazards for r in rows]
+
+
+@pytest.mark.parametrize(
+    ("case", "diagnostic"),
+    [
+        ("valid", "pairing unverified"),
+        ("metadata", "missing metadata"),
+        ("data", "missing forecast data"),
+        ("bounds", "pairing rejected"),
+        ("future", "pairing rejected"),
+    ],
+)
+def test_mop_evidence_archive(case: str, diagnostic: str) -> None:
+    metadata, data = mop_fixture()
+    if case == "bounds":
+        metadata = metadata.replace("1970-01-02T00:00Z", "1970-01-01T01:00Z")
+    if case == "future":
+        metadata = metadata.replace("1970-01-01T00:00Z", "2099-01-01T00:00Z", 1)
+
+    def send(req: httpx.Request) -> httpx.Response:
+        if req.url.path.endswith(".das") and case != "metadata":
+            return httpx.Response(200, text=metadata)
+        if req.url.path.endswith(".ascii") and case != "data":
+            return httpx.Response(200, text=data)
+        if req.url.path == "/alerts/active":
+            return httpx.Response(200, text=page(ALERT))
+        return httpx.Response(404)
+
+    ticks = iter(NOW + timedelta(seconds=i) for i in range(20))
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        rows = run_once(db, CFG, POINT, client, lambda: next(ticks))
+        assert all(row.status == Status.BLOCKED for row in rows[:2])
+        assert all("wave_ft" not in row.worst for row in rows)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+        stored = json.loads(
+            db.execute("SELECT details FROM results LIMIT 1").fetchone()[0]
+        )
+        assert any(diagnostic in d for d in stored["diagnostics"])
+        products = json.loads(db.execute("SELECT products FROM runs").fetchone()[0])
+        if case != "data":
+            assert products["mop"] == data
+        if case != "metadata":
+            assert products["mop_metadata"] == metadata
+        if case == "valid":
+            (sample,) = json.loads(products["normalized_mop"])
+            assert (
+                sample["pairing"] == "unverified context only"
+                and "issued_at" not in sample
+            )
+            assert sample["metadata_retrieved_at"] != sample["retrieved_at"]
+        else:
+            assert "normalized_mop" not in products
