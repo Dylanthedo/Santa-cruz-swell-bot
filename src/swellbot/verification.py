@@ -60,8 +60,9 @@ def benchmark_geography(raw: str) -> bool:
             is None
             and props["forecastZone"] == NWS + "/zones/forecast/PZZ535"
             and props["forecastGridData"] == NWS + "/gridpoints/MTR/91,65"
-            and (grid["gridId"], str(grid["gridX"]), str(grid["gridY"]))
-            == ("MTR", "91", "65")
+            and type(grid["gridX"]) is int
+            and type(grid["gridY"]) is int
+            and (grid["gridId"], grid["gridX"], grid["gridY"]) == ("MTR", 91, 65)
         )
     except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
         return False

@@ -65,3 +65,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
 
 - PR #24 review PRR_kwDOWWagPs8AAAABffD0Pg on 6cce66887aa5e7755513a965ad2f4b28d2ee13c0. Count non-object forecast records separately from malformed run containers. Preserve usable pairs and expose only aggregate counts. Mixed read-only database regression and malformed container tests passed.
+
+- #30 · Phase 24 · Require integer grid coordinates in archived benchmarks on 33b1925. Require exact stored grid identity without coercion. Reproduced both text-coordinate failures. Fifteen read-only cases verify geography exclusions, unchanged valid bias and MAE, and byte-identical archives. This benchmark cannot establish safety. 194 offline tests and both Ruff checks passed.
