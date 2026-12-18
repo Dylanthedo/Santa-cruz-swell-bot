@@ -467,3 +467,71 @@ def test_mop_retains_real_gaps() -> None:
     rows = samples(*mop_three((10800, 14400)), NOW)
     assert len(rows) == 3
     assert rows[1].valid_from - rows[0].valid_until == 2 * H
+
+
+def replacement(*refs: dict, kind: str = "Cancel") -> dict:
+    return ALERT | {
+        "id": "next",
+        "messageType": kind,
+        "sent": NOW.isoformat(),
+        "references": list(refs),
+    }
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "delta, sender, valid",
+    [(1, "source", True), (2, "source", False), (1, "other", False)],
+)
+def test_cap_identity_across_pages(
+    reverse: bool, delta: int, sender: str, valid: bool
+) -> None:
+    original = ALERT | {"sender": "source"}
+    cancel = replacement(
+        {
+            "identifier": "initial",
+            "sent": (NOW - delta * H).isoformat(),
+            "sender": sender,
+        }
+    )
+    pages = [(page(original), NOW, "alerts"), (page(cancel), NOW, "alerts:1")]
+    if reverse:
+        pages.reverse()
+    rows, incomplete = alert_pages(pages, POINT.key, NOW)
+    assert incomplete is not valid
+    assert len(rows) == int(not valid)
+    states, diagnostics = alert_run(json.loads(page(original, cancel)))
+    assert states[:2] == [Status.UNKNOWN if valid else Status.BLOCKED] * 2
+    assert ("alerts checked, no known active hazard" in diagnostics) == valid
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"sent": (NOW - 2 * H).isoformat()},
+        {"sender": "different"},
+        {"event": "Storm Warning"},
+    ],
+)
+def test_ambiguous_cap_id_keeps_both_warnings(change: dict) -> None:
+    cancel = replacement({"identifier": "initial", "sent": ALERT["sent"]})
+    rows, bad = alert_pages(
+        [(page(ALERT, cancel), NOW, "alerts"), (page(ALERT | change), NOW, "alerts:1")],
+        POINT.key,
+        NOW,
+    )
+    assert bad and len(rows) == 2
+
+
+def test_unconfirmed_update_is_positive_but_cannot_replace() -> None:
+    second = ALERT | {"id": "second"}
+    update = replacement(
+        {"identifier": "initial"},
+        {"identifier": "second", "sent": (NOW - 2 * H).isoformat()},
+        kind="Update",
+    ) | {"event": "Storm Warning"}
+    rows, bad = alert_pages(
+        [(page(ALERT, second, update), NOW, "alerts")], POINT.key, NOW
+    )
+    assert bad and len(rows) == 3
+    assert ("Storm Warning",) in [r.hazards for r in rows]

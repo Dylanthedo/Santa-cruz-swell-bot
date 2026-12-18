@@ -54,3 +54,7 @@ An Update or Cancel may supersede earlier alerts only after its complete referen
 Continuation URLs must stay on the same HTTPS NWS active-alert endpoint with exactly the original point or zone selection and a single nonempty cursor. An altered, duplicate or unknown filter stops pagination, marks the query incomplete and preserves warnings from preceding pages.
 
 The SC150 parser checks declared array sizes, every cell's metadata bounds, chronological order, non-overlap and prediction time before applying QC. Actual gaps remain missing. **Consistency of the separate metadata and forecast reads remains unverified.** These structural checks cannot prove both came from the same model run. MOP remains contextual only.
+
+### CAP identity verification
+
+Within each alert query, collect identities across all pages before applying updates or cancellations. A reference must resolve to an unambiguous older predecessor. Supplied issue timestamps must match the same instant, and supplied sender identifiers must agree. Missing predecessors or conflicting duplicate messages mark the snapshot incomplete and prevent that operation from suppressing any warning. A positive update still contributes its own overlapping warning. This does not establish future hazard coverage.

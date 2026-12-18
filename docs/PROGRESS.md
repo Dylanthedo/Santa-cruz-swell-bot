@@ -23,3 +23,12 @@ Started on develop from Phase 1 checkpoint 8d185fd. The approved autonomous run 
 - Draft review · Exercised the full service with complete boundary measurements, missing visibility, zone-only alerts, conflicting grid entries and future grid issuance. Fixed misleading empty-grid diagnostics for overlapping warnings and future products. All 87 tests pass.
 
 - PR #2 independent review of a527aa9 · Fixed atomic CAP replacement, strict active-alert pagination and per-cell SC150 validation. Added 29 offline regression cases. All 116 tests and both Ruff checks passed locally. No change to the live gate.
+
+## GitHub review ledger
+
+Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for new entries. Check current feedback and head before repeating work.
+
+| PR | Review ID | Reviewed commit | Resolution |
+|---|---|---|---|
+| 2 | PRR_kwDOWWagPs8AAAABfZvqdg | a527aa9a3d5b02533c33199eff5186f0aa164cb1 | Fixed by 853a1d2. Confirmed in follow-up. |
+| 2 | PRR_kwDOWWagPs8AAAABfZzuqQ | 853a1d2d481d6ce51b3606569c173cf460af5599 | Resolve predecessor identities across pages before suppression. Ten new regressions, 126 tests passed locally. |

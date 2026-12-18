@@ -27,13 +27,16 @@ def alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
     return rows, bad or bool(json.loads(raw).get("pagination"))
 
 
-def _reference_ids(message: dict, sent: datetime) -> set[str]:
+def _reference_ids(
+    message: dict, sent: datetime, identities: dict[str, dict | None]
+) -> set[str]:
     """Validate the entire CAP operation before superseding any prior ID."""
     message_id = message["id"]
     refs = message["references"]
     if (
         not isinstance(message_id, str)
         or not message_id.strip()
+        or identities.get(message_id) != message
         or not isinstance(refs, list)
         or not refs
     ):
@@ -48,8 +51,20 @@ def _reference_ids(message: dict, sent: datetime) -> set[str]:
             or key == message_id
         ):
             raise ValueError("Invalid CAP reference")
-        if "sent" in ref and instant(ref["sent"]) >= sent:
-            raise ValueError("Invalid CAP chronology")
+        previous = identities.get(key)
+        if previous is None or previous["messageType"] == "Cancel":
+            raise ValueError("Missing or ambiguous CAP predecessor")
+        issued = instant(previous["sent"])
+        if issued >= sent or ("sent" in ref and instant(ref["sent"]) != issued):
+            raise ValueError("Conflicting CAP issue time")
+        if "sender" in ref:
+            sender = ref["sender"]
+            if (
+                not isinstance(sender, str)
+                or not sender.strip()
+                or sender != previous.get("sender")
+            ):
+                raise ValueError("Conflicting CAP sender")
         ids.add(key)
     return ids
 
@@ -60,7 +75,8 @@ def alert_pages(
     """Resolve explicit CAP references within a geographic query across pages."""
     incomplete = False
     rows = []
-    replaced: dict[str, datetime] = {}
+    identities: dict[str, dict | None] = {}
+    operations: list[tuple[dict, datetime]] = []
     for raw, retrieved, product in pages:
         data = json.loads(raw)
         if data["type"] != "FeatureCollection" or not isinstance(
@@ -106,15 +122,24 @@ def alert_pages(
                     else:
                         incomplete = True
                         continue
+                key = p.get("id")
+                if isinstance(key, str) and key:
+                    if identities.setdefault(key, p) != p:
+                        identities[key] = None
+                        incomplete = True
                 if kind in {"Cancel", "Update"}:
-                    for key in _reference_ids(p, sent):
-                        replaced[key] = max(sent, replaced.get(key, sent))
+                    operations.append((p, sent))
             except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
                 incomplete = True
+    # Later pages can supply a predecessor or reveal a conflicting duplicate.
+    replaced: set[str] = set()
+    for message, sent in operations:
+        try:
+            replaced.update(_reference_ids(message, sent, identities))
+        except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
+            incomplete = True
     return [
-        r
-        for key, r in rows
-        if not isinstance(key, str) or replaced.get(key, r.issued_at) <= r.issued_at
+        r for key, r in rows if not isinstance(key, str) or key not in replaced
     ], incomplete
 
 
