@@ -1,5 +1,6 @@
 # Development log
 
+- Issue #21 · Phase 19 from 0243089. Count benchmark eligibility, alignment and conflict exclusions without changing valid pair weighting. Phase 18 was published independently in PR #23.
 Started on develop from Phase 1 checkpoint 8d185fd. The approved autonomous run supersedes the Phase 1 hold. No separate overnight phase specification was available. Following DESIGN.md in order, combining ingestion and normalization across phases 2 and 3. Local commits only. No delivery or deployment.
 
 - Phase 2 • Add isolated HTTPX product readers and guarded NWS discovery. 43 tests passed, lint and formatting passed.
