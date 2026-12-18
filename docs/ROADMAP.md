@@ -82,4 +82,4 @@ Prepare a reviewable operating and rollback plan.
 - **Requirements and acceptance** — Provide a local preflight and runbook with release blockers, backup checks, rollback and stop criteria. Do not install services or deploy.
 - **Regression tests** — Offline preflight, missing configuration, unavailable or incompatible history and blocked release.
 - **Owner decisions** — Owner must separately approve hosting, costs, release, credentials, retention and any outbound delivery.
-- **Status** — [Issue #10](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/10) · Planned.
+- **Status** — [Issue #10](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/10) · Draft on phase-17-preflight, based on PR #18.

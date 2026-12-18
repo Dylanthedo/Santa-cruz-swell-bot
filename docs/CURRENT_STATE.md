@@ -15,3 +15,5 @@ Phase 14 · Local mobile dashboard on phase-14-dashboard.
 Phase 15 · Simulated notification delivery on phase-15-previews.
 
 Phase 16 · Reliability and recovery testing on phase-16-recovery.
+
+Phase 17 · Deployment preparation only on phase-17-preflight.
