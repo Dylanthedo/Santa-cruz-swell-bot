@@ -17,3 +17,5 @@ Phase 15 · Simulated notification delivery on phase-15-previews.
 Phase 16 · Reliability and recovery testing on phase-16-recovery.
 
 Phase 17 · Deployment preparation only on phase-17-preflight.
+
+Phase 17 review correction on PR #19 rejects incompatible SQLite table declarations. No other outstanding review finding at this checkpoint. Next independent issues in priority order are #20 SC150 provenance, #21 benchmark exclusions and #22 recurring gaps. Use parallel topic branches based on the integrated Phase 17 draft. Do not infer operator permission or release readiness.

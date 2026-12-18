@@ -10,6 +10,7 @@ import yaml
 
 from .archive import readonly
 from .config import Settings
+from .history import open_history
 from .report import latest
 
 
@@ -22,12 +23,16 @@ def check_history(path: Path) -> None:
             or db.execute("PRAGMA foreign_key_check").fetchone()
         ):
             raise ValueError("History integrity check failed")
-        for query in (
-            "SELECT id,location,at,settings,products,records,failures FROM runs LIMIT 0",
-            "SELECT run_id,location,window,start,end,status,details FROM results LIMIT 0",
-            "SELECT run_id,window,body FROM outbox LIMIT 0",
-        ):
-            db.execute(query)
+        # Compare the actual table definitions, including PK, unique and FK clauses.
+        # A copied set of columns without constraints can pass foreign_key_check.
+        schema = """SELECT name,sql FROM sqlite_master WHERE type='table'
+                   AND name IN ('runs','results','outbox') ORDER BY name"""
+        with closing(open_history(Path(":memory:"))) as reference:
+            if db.execute(schema).fetchall() != reference.execute(schema).fetchall():
+                raise ValueError("Incompatible table definitions")
+        if db.execute("""SELECT 1 FROM outbox WHERE run_id IS NULL OR window IS NULL
+                         UNION ALL SELECT 1 FROM results WHERE run_id IS NULL OR window IS NULL LIMIT 1""").fetchone():
+            raise ValueError("Missing history key")
         if not latest(db).windows:
             raise ValueError("No archived assessments")
 

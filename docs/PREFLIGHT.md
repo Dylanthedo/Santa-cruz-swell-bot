@@ -16,3 +16,5 @@ Stop on any failed check, stale or conflicting critical evidence, unexpected wri
 ## Decisions reserved for the owner
 
 Confirm dated rental boundaries, representative source locations and model timing, regional hazard scope, freshness and local benchmarks. Review platform coverage, storage retention, costs and recovery objectives. Hosting, credentials, operational release, merges and outbound delivery each require explicit authorization. No approval can be inferred from a passing test, an empty alert feed or this checklist.
+
+Preflight compares the three table definitions with a fresh in-memory schema, including primary, unique and foreign keys. Column-only copies and differently declared schemas fail closed even if SQLite reports no foreign-key violations. Use SQLite backup rather than recreating tables from query results.

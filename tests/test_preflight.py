@@ -58,3 +58,34 @@ def test_never_release(
     output = capsys.readouterr()
     assert "RELEASE BLOCKED" in output.out
     assert "FAKE_SECRET" not in output.out + output.err
+
+
+@pytest.mark.parametrize("mode", ["backup", "stripped", "stripped orphan", "orphan"])
+def test_backup_constraints(
+    tmp_path: Path, mode: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = Path(__file__).parents[1] / "config.example.yaml"
+    cfg = Settings.load(config)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    path = tmp_path / "copy.db"
+    with (
+        closing(open_history(tmp_path / "source.db")) as db,
+        closing(sqlite3.connect(path)) as copy,
+    ):
+        save(db, "test", now, cfg, {}, [], [], evaluate([], now, cfg))
+        db.backup(copy)
+        with copy:
+            if mode.startswith("stripped"):
+                for table in ("outbox", "results", "runs"):
+                    copy.execute(f"ALTER TABLE {table} RENAME TO old_{table}")
+                    copy.execute(f"CREATE TABLE {table} AS SELECT * FROM old_{table}")
+                    copy.execute(f"DROP TABLE old_{table}")
+            if "orphan" in mode:
+                copy.execute("PRAGMA foreign_keys=OFF")
+                copy.execute("INSERT INTO outbox VALUES(99,'missing','test')")
+    before = path.read_bytes()
+    assert main(["--config", str(config), "--database", str(path)]) == (
+        1 if mode == "backup" else 2
+    )
+    assert path.read_bytes() == before
+    assert "RELEASE BLOCKED" in capsys.readouterr().out
