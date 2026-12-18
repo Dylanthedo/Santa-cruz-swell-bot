@@ -55,3 +55,10 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - Phase 15 · Issue #8 · Simulate only recent unsuperseded transition previews from read-only history with no transport or credential access.
 
 - Phase 16 · Issue #9 · Exercise timeout limits, rollback, restart deduplication and SQLite backup integrity across 48 simulated outage polls.
+
+- PRs #12, #13 and #14 follow-ups PRR_kwDOWWagPs8AAAABfeORkw (fdbb528), PRR_kwDOWWagPs8AAAABfeOVUw (3c980a0) and PRR_kwDOWWagPs8AAAABfeOaTQ (ddd7783) confirmed the geographic corrections. Release is still blocked.
+
+- Phase 17 · Issue #10 · Provide read-only configuration and SQLite preflight plus recovery and rollback instructions. Even successful local checks keep release blocked.
+
+- PR #19 review PRR_kwDOWWagPs8AAAABfeSmgw on 0249a50aebdbec11d0117e3f04dc3bf15706abed. Reproduced both constraint-stripped copies passing. Require canonical table definitions and non-null relationship keys. Verify real backups stay byte-identical and release blocked.
+- No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).

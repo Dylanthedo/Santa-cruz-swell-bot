@@ -55,3 +55,5 @@ Use `uv run python -m swellbot.archive report --database swellbot.sqlite3` for t
 Generate the local dashboard with `uv run python -m swellbot.archive dashboard --database swellbot.sqlite3 --output swellbot.local.html`. Open the file locally. No server or browser scripts are required. It contains private location and timestamp data. Use a new filename ending in .local.html for each export. Existing files are never replaced. The snapshot does not refresh itself.
 
 Run `uv run python -m swellbot.archive simulate --database swellbot.sqlite3` to inspect local Telegram-style previews. Each invocation reads the newest run per location. Only new transitions younger than one polling interval and before the window starts are shown. Re-reading can display the same preview. Nothing is transmitted, acknowledged or marked delivered. With the live gate intact, an empty preview is expected.
+
+See the [roadmap](docs/ROADMAP.md), [geographic evidence](docs/GEOGRAPHY.md), [recovery drills](docs/RECOVERY.md) and [offline preflight](docs/PREFLIGHT.md). Release remains blocked.
