@@ -62,3 +62,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 
 - PR #19 review PRR_kwDOWWagPs8AAAABfeSmgw on 0249a50aebdbec11d0117e3f04dc3bf15706abed. Reproduced both constraint-stripped copies passing. Require canonical table definitions and non-null relationship keys. Verify real backups stay byte-identical and release blocked.
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
+
+- Phase 22 #26 on 0243089. Reproduced incorrect partial identity handling. Compare supplied grid coordinates and office with validated discovery. Missing or consistent partial identity retains positive regional warnings only, without point attribution. Invalid or contradictory identities retain raw evidence and diagnostic context only. No unverified grid can clear hazards. Independent afternoon CAP evidence remains BLOCKED only for the longer window. PR #24 review PRR_kwDOWWagPs8AAAABffD0Pg on 6cce668 addressed by 33b1925.

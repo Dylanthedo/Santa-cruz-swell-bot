@@ -20,6 +20,29 @@ from .normalize import buoy, grid, instant, tides
 from .providers import BUOYS, Point, collect
 
 
+def _grid_problem(props: dict, expected: str) -> str | None:
+    """Compare supplied components against the already validated discovery URL."""
+    _, office, coordinates = expected.rsplit("/", 2)
+    x, y = coordinates.split(",")
+    required = {"gridId": office, "gridX": int(x), "gridY": int(y)}
+    invalid = False
+    mismatch = False
+    for key, value in required.items():
+        if key not in props:
+            continue
+        if type(props[key]) is not type(value):
+            invalid = True
+        elif props[key] != value:
+            mismatch = True
+    if mismatch:
+        return "grid mismatch"
+    if invalid:
+        return "grid identity invalid"
+    if not required.keys() <= props.keys():
+        return "grid identity unverified"
+    return None
+
+
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -100,26 +123,33 @@ def run_once(
         try:
             props = json.loads(raw)["properties"]
             expected = json.loads(products["point"])["properties"]["forecastGridData"]
-            if all(k in props for k in ("gridId", "gridX", "gridY")):
-                if not expected.endswith(
-                    f"/{props['gridId']}/{props['gridX']},{props['gridY']}"
-                ):
-                    raise ValueError
-                cell = expected.removeprefix("https://api.weather.gov/gridpoints/")
+            problem = _grid_problem(props, expected)
+            if problem:
+                failed.append(problem)
             else:
-                failed.append("grid identity unverified")
+                cell = expected.removeprefix("https://api.weather.gov/gridpoints/")
         except errors:
-            failed.append("grid mismatch")
+            failed.append("grid identity invalid")
         else:
             try:
                 warnings, incomplete = grid_alerts(raw, stamp)
-                grid_events = warnings
-                rows.extend(
-                    w.model_copy(
-                        update={"location": point.key, "product": "grid hazards"}
+                if problem is None:
+                    grid_events = warnings
+                    rows.extend(
+                        w.model_copy(
+                            update={"location": point.key, "product": "grid hazards"}
+                        )
+                        for w in warnings
                     )
-                    for w in warnings
-                )
+                elif warnings:
+                    diagnostics.append(
+                        "regional grid warnings with unverified applicability"
+                    )
+                    if problem == "grid identity unverified":
+                        rows.extend(
+                            w.model_copy(update={"product": "regional grid hazards"})
+                            for w in warnings
+                        )
                 if incomplete:
                     failed.append("grid hazards")
                 issued = instant(props["updateTime"])
@@ -129,14 +159,15 @@ def run_once(
                     minutes=cfg.grid_max_age_minutes or cfg.max_age_minutes
                 ):
                     failed.append("grid stale")
-                elif not incomplete and "grid identity unverified" not in failed:
+                elif not incomplete and problem is None:
                     checked = empty_grid_intervals(raw)
             except errors:
                 failed.append("grid hazards")
-            try:
-                rows.extend(grid(raw, stamp, location=point.key, findings=failed))
-            except errors:
-                failed.append("grid")
+            if problem is None:
+                try:
+                    rows.extend(grid(raw, stamp, location=point.key, findings=failed))
+                except errors:
+                    failed.append("grid")
     for name, raw in products.items():
         stamp = received[name]
         try:

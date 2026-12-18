@@ -543,3 +543,85 @@ def test_unconfirmed_update_is_positive_but_cannot_replace() -> None:
     )
     assert bad and len(rows) == 3
     assert ("Storm Warning",) in [r.hazards for r in rows]
+
+
+@pytest.mark.parametrize(
+    "identity,problem",
+    [
+        ({"gridId": "XXX", "gridX": 91}, "grid mismatch"),
+        ({"gridX": 92, "gridId": "MTR"}, "grid mismatch"),
+        ({"gridY": 66, "gridX": 91}, "grid mismatch"),
+        ({"gridId": None}, "grid identity invalid"),
+        ({"gridX": None}, "grid identity invalid"),
+        ({"gridY": False}, "grid identity invalid"),
+        ({"gridId": [], "gridX": 91}, "grid identity invalid"),
+        ({"gridId": "MTR", "gridX": "91", "gridY": 65}, "grid identity invalid"),
+        ({"gridX": 91.0}, "grid identity invalid"),
+        ({}, "grid identity unverified"),
+        ({"gridId": "MTR", "gridY": 65}, "grid identity unverified"),
+        ({"gridId": "MTR", "gridX": 91, "gridY": 65}, None),
+    ],
+)
+def test_grid_attribution(identity: dict, problem: str | None) -> None:
+    props = identity | {
+        "updateTime": NOW.isoformat(),
+        "windSpeed": {
+            "uom": "wmoUnit:km_h-1",
+            "values": [{"validTime": NOW.isoformat() + "/P1D", "value": 18.52}],
+        },
+        "hazards": {"values": [{"validTime": NOW.isoformat() + "/P1D", "value": []}]},
+    }
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {"forecastGridData": NWS + "/gridpoints/MTR/91,65"},
+                },
+            )
+        if request.url.path.startswith("/gridpoints/"):
+            return httpx.Response(200, json={"properties": props})
+        if "point" in request.url.params:
+            return httpx.Response(
+                200,
+                text=page(
+                    ALERT
+                    | {
+                        "effective": (NOW + 8 * H).isoformat(),
+                        "expires": (NOW + 9 * H).isoformat(),
+                    }
+                ),
+            )
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        products, failures, records = db.execute(
+            "SELECT products,failures,records FROM runs"
+        ).fetchone()
+        assert json.loads(json.loads(products)["grid"])["properties"] == props
+        assert early.status == Status.UNKNOWN and late.status == Status.BLOCKED
+        assert "Gale Warning" in late.reasons
+        if problem:
+            assert problem in json.loads(failures) and problem in early.diagnostics
+            assert not early.worst and not late.worst
+            assert all(row["source"] == "NWS alerts" for row in json.loads(records))
+            assert (
+                early.grid_hazard_check
+                == late.grid_hazard_check
+                == "grid hazard coverage incomplete"
+            )
+        else:
+            assert early.worst["wind_knots"].wind_knots == pytest.approx(10)
+            assert (
+                early.grid_hazard_check == "grid hazard layer checked, no listed event"
+            )
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
