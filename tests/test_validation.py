@@ -856,3 +856,69 @@ def test_page_freshness_controls_replacement(
         )
         assert late.status == (Status.BLOCKED if blocked else Status.UNKNOWN)
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "case", ["discovery", "nested", "undecodable", "shape", "failed"]
+)
+def test_bad_response_keeps_afternoon_warning(case: str) -> None:
+    deep = "[" * 20000 + '"PRIVATE_MARKER"' + "]" * 20000
+    warning = ALERT | {
+        "effective": (NOW + 8 * H).isoformat(),
+        "expires": (NOW + 9 * H).isoformat(),
+    }
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/") and case == "discovery":
+            return httpx.Response(200, text=deep)
+        if "cursor" in request.url.params:
+            if case == "failed":
+                return httpx.Response(404)
+            return httpx.Response(
+                200,
+                text={"nested": deep, "undecodable": "PRIVATE_MARKER", "shape": "[]"}[
+                    case
+                ],
+            )
+        if request.url.path == "/alerts/active":
+            payload = json.loads(page(warning))
+            if case != "discovery":
+                payload["pagination"] = {
+                    "next": f"{NWS}/alerts/active?point={POINT.key}&cursor=2"
+                }
+            return httpx.Response(200, json=payload)
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        assert (early.status, late.status) == (Status.UNKNOWN, Status.BLOCKED)
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        assert "Gale Warning" in records and "PRIVATE_MARKER" not in failures
+        assert "PRIVATE_MARKER" not in str(late.diagnostics)
+        assert ("grid" if case == "discovery" else "alerts pagination") in json.loads(
+            failures
+        )
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "metadata", [False, 0, 1, [], {}, "", {"next": False}, {"next": 42}, None]
+)
+def test_terminal_pagination_shape(metadata: object) -> None:
+    _, diagnostics = alert_run(json.loads(page()) | {"pagination": metadata})
+    assert ("alerts pagination" in diagnostics) == (metadata is not None)
+    assert ("alerts checked, no known active hazard" in diagnostics) == (
+        metadata is None
+    )
+
+
+def test_broken_continuation_cannot_authorize_cancellation() -> None:
+    change = replacement({"identifier": "initial"})
+    states, diagnostics = alert_run(
+        json.loads(page(ALERT, change)) | {"pagination": False}
+    )
+    assert states[:2] == [Status.BLOCKED, Status.BLOCKED]
+    assert "alerts pagination" in diagnostics

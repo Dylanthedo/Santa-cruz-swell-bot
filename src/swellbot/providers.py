@@ -51,7 +51,7 @@ def collect(
             if retrieved is not None:
                 retrieved[key] = clock() if clock else datetime.now(UTC)
             return True
-        except httpx.HTTPError:
+        except (httpx.HTTPError, httpx.InvalidURL):
             failed.append(key)
             return False
 
@@ -62,12 +62,16 @@ def collect(
         for index in range(5):
             key = name if not index else f"{name}:{index}"
             if not fetch(key, url, **params):
+                if index:
+                    break
                 return
             try:
                 page = json.loads(products[key])
-                if not page.get("pagination"):
+                if page.get("pagination") is None:
                     return
                 url = page["pagination"]["next"]
+                if not isinstance(url, str):
+                    break
                 parsed = urlsplit(url)
                 query = parse_qs(
                     parsed.query, keep_blank_values=True, strict_parsing=True
@@ -86,7 +90,7 @@ def collect(
                     break
                 seen.add(url)
                 params = {}
-            except (KeyError, TypeError, ValueError, AttributeError):
+            except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
                 break
         failed.append(name + " pagination")
 
@@ -110,7 +114,7 @@ def collect(
             ):
                 raise ValueError
             fetch("grid", grid)
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             failed.append("grid")
     else:
         failed.append("grid")

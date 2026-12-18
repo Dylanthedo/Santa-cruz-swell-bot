@@ -74,3 +74,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - #29 · Phase 23 · Preserve warnings across unreliable CAP snapshots on cdb6417. Only fresh pages can authorize lifecycle changes. Retain positive warnings and duplicate conflicts on rejected pages. Existing age limits apply, including the exact boundary. Reproduced 80 failures before correction. 396 offline tests and both Ruff checks passed.
 
 - PR #31 PRR_kwDOWWagPs8AAAABfkC8vw on c50d303c3f395a6aaaf2f9c2d188f6871ddcb497. Reproduced 32 clock rollback failures. Require update ≤ receipt ≤ assessment even for old publication times. 428 offline tests and both Ruff checks passed.
+
+- PR #31 PRR_kwDOWWagPs8AAAABfkFdBw at efb9224 and PR #33 PRR_kwDOWWagPs8AAAABfkIZQg at b9626f1 confirmed prior work without further corrections.
+
+- #34 · Phase 25 · Isolate malformed discovery and alert pagination on efb9224. Reproduced excessive JSON nesting and false terminal metadata failures. Only absent or null pagination ends a query normally. Failed continuations preserve positive evidence and prevent lifecycle removal in that scope. No changes to retry limits or storage errors. 443 offline tests and both Ruff checks passed.

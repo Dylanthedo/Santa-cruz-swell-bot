@@ -76,6 +76,9 @@ def run_once(
                     fresh_pages.add(name)
             except errors:
                 failed.append(name + " incomplete snapshot")
+        # A truncated query may omit a conflicting copy on the next page.
+        if scope + " pagination" in failed:
+            fresh_pages.clear()
         warnings, incomplete = alert_pages(
             pages, point.key, now, fresh_pages=fresh_pages
         )
