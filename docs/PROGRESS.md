@@ -62,3 +62,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 
 - PR #19 review PRR_kwDOWWagPs8AAAABfeSmgw on 0249a50aebdbec11d0117e3f04dc3bf15706abed. Reproduced both constraint-stripped copies passing. Require canonical table definitions and non-null relationship keys. Verify real backups stay byte-identical and release blocked.
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
+
+- PR #31 review PRR_kwDOWWagPs8AAAABfkC8vw on c50d303 addressed by efb9224. PR #32 PRR_kwDOWWagPs8AAAABfkElqg on 5dabd1e requested no correction.
+
+- #22 · Phase 20 · Summarize recurring forecast gaps by Pacific window on 0243089. Read-only gaps report by location and inclusive target dates. Each stored assessment counts once per category with distinct date counts, elapsed and legacy groups, and separate BLOCKED and unresolved hazard counts. Tested overlapping gaps, repeated polls, DST, outages and byte-identical archives. Missing findings never establish clearance. 176 offline tests and both Ruff checks passed.
