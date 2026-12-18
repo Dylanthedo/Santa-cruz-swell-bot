@@ -67,6 +67,10 @@ def collect(
                 return
             try:
                 page = json.loads(products[key])
+                if page.get("type") != "FeatureCollection" or not isinstance(
+                    page.get("features"), list
+                ):
+                    break
                 if page.get("pagination") is None:
                     return
                 url = page["pagination"]["next"]

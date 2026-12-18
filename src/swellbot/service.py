@@ -67,6 +67,13 @@ def run_once(
                 ):
                     raise ValueError
                 pages.append((raw, received[name], name))
+                # Keep usable positive features even in a damaged collection.
+                if any(
+                    not isinstance(feature, dict)
+                    or not isinstance(feature.get("properties"), dict)
+                    for feature in page["features"]
+                ):
+                    raise ValueError
                 updated = instant(page["updated"])
                 if not updated <= received[name] <= now or now - updated > timedelta(
                     minutes=cfg.alert_snapshot_minutes
@@ -76,8 +83,8 @@ def run_once(
                     fresh_pages.add(name)
             except errors:
                 failed.append(name + " incomplete snapshot")
-        # A truncated query may omit a conflicting copy on the next page.
-        if scope + " pagination" in failed:
+        # Any unusable page can hide a conflicting copy in this query.
+        if any(f.startswith(scope) for f in failed):
             fresh_pages.clear()
         warnings, incomplete = alert_pages(
             pages, point.key, now, fresh_pages=fresh_pages

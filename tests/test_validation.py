@@ -922,3 +922,89 @@ def test_broken_continuation_cannot_authorize_cancellation() -> None:
     )
     assert states[:2] == [Status.BLOCKED, Status.BLOCKED]
     assert "alerts pagination" in diagnostics
+
+
+@pytest.mark.parametrize("hour", [2, 8])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "type",
+        "features",
+        "feature",
+        "invalid",
+        "missing",
+        "future",
+        "stale",
+        "complete",
+    ],
+)
+def test_terminal_page_controls_prior_cancellation(case: str, hour: int) -> None:
+    warning = ALERT | {
+        "effective": (NOW + hour * H).isoformat(),
+        "expires": (NOW + (hour + 1) * H).isoformat(),
+    }
+    cancel = replacement({"identifier": "initial"})
+    first = json.loads(page(warning, cancel))
+    first["pagination"] = {"next": f"{NWS}/alerts/active?point={POINT.key}&cursor=2"}
+    terminal = json.loads(page())
+    if case == "missing":
+        del terminal["updated"]
+    else:
+        terminal.update(
+            {
+                "type": {"type": "garbage"},
+                "features": {"features": False},
+                "feature": {"features": [None]},
+                "invalid": {"updated": "invalid"},
+                "future": {"updated": (NOW + H).isoformat()},
+                "stale": {
+                    "updated": (
+                        NOW - timedelta(minutes=CFG.alert_snapshot_minutes + 1)
+                    ).isoformat()
+                },
+                "complete": {"pagination": None},
+            }[case]
+        )
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {
+                        "forecastZone": NWS + "/zones/forecast/PZZ535",
+                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                    },
+                },
+            )
+        if "zone" in request.url.params:
+            zone = {"geocode": {"UGC": ["PZZ535"]}}
+            return httpx.Response(200, text=page(warning | zone, cancel | zone))
+        if "point" in request.url.params:
+            return httpx.Response(
+                200, json=terminal if "cursor" in request.url.params else first
+            )
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        broken = case != "complete"
+        assert ("Gale Warning" in records) == broken
+        assert ("alerts checked, no known active hazard" in late.diagnostics) == (
+            not broken
+        )
+        assert "zone_alerts checked, no known active hazard" in late.diagnostics
+        assert any(f.startswith("alerts") for f in json.loads(failures)) == broken
+        assert early.status == (
+            Status.BLOCKED if broken and hour == 2 else Status.UNKNOWN
+        )
+        assert late.status == (Status.BLOCKED if broken else Status.UNKNOWN)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
