@@ -12,6 +12,7 @@ import httpx
 
 from .config import Settings
 from .evaluate import Result, evaluate
+from .geography import assess_area
 from .hazards import alert_pages, covers, empty_grid_intervals, grid_alerts
 from .history import open_history, save
 from .mop import samples
@@ -81,6 +82,14 @@ def run_once(
         elif not pages:
             diagnostics.append(scope + " unavailable")
 
+    zone = None
+    cell = None
+    try:
+        zone_url = json.loads(products["point"])["properties"]["forecastZone"]
+        if zone_url.startswith("https://api.weather.gov/zones/forecast/"):
+            zone = zone_url.removeprefix("https://api.weather.gov/zones/forecast/")
+    except errors:
+        pass
     checked = []
     grid_events = []
     if "grid" in products:
@@ -94,6 +103,7 @@ def run_once(
                     f"/{props['gridId']}/{props['gridX']},{props['gridY']}"
                 ):
                     raise ValueError
+                cell = expected.removeprefix("https://api.weather.gov/gridpoints/")
             else:
                 failed.append("grid identity unverified")
         except errors:
@@ -148,6 +158,11 @@ def run_once(
                 )
         except errors:
             failed.append(name)
+    diagnostics.extend(
+        assess_area(
+            cfg.candidate_area, point, now.astimezone(cfg.timezone).date(), zone, cell
+        )
+    )
     problems = [
         f"unavailable {name}"
         for name in failed

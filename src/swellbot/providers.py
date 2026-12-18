@@ -8,20 +8,9 @@ from time import sleep
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field
 
+from .geography import Point as Point
 from .mop import COLUMNS, MOP
-
-
-class Point(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-    latitude: float = Field(ge=-90, le=90, strict=True)
-    longitude: float = Field(ge=-180, le=180, strict=True)
-
-    @property
-    def key(self) -> str:
-        return f"{self.latitude},{self.longitude}"
-
 
 NWS = "https://api.weather.gov"
 BUOYS = {"ndbc": "46042", "cdip": "46236", "point_buoy": "46269"}

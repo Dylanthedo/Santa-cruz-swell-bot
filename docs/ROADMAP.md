@@ -12,7 +12,7 @@ Bind each requested point to a documented candidate area. Keep authorization sep
 - **Requirements and acceptance** — Validate an optional simple polygon, dated source, expected zone and grid. Report missing, mismatched, exterior and edge evidence in history and CLI. Never grant live clearance.
 - **Regression tests** — Invalid coordinates, crossing edges, interior, boundary, missing evidence, wrong zone or cell, hazard precedence.
 - **Owner decisions** — Obtain dated operator limits and exclusions. Confirm which points and products represent the area.
-- **Status** — [Issue #3](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/3) · Planned.
+- **Status** — [Issue #3](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/3) · Draft on phase-10-geography, based on PR #11.
 
 ## Phase 11 · Historical forecast accuracy tracking
 

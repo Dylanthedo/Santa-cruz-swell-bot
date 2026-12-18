@@ -17,3 +17,5 @@ limits:
   wave_ft: 2
   chop_ft: 1
   visibility_nm: 5
+# No default rental polygon. See docs/GEOGRAPHY.md for candidate_area fields.
+candidate_area: null

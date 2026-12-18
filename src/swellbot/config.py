@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
+from .geography import CandidateArea
+
 
 class _SettingsLoader(yaml.SafeLoader):
     def construct_mapping(
@@ -47,6 +49,7 @@ class Window(Model):
 
 
 class Settings(Model):
+    candidate_area: CandidateArea | None = None
     timezone: ZoneInfo
     forecast_days: StrictInt = Field(gt=0)
     poll_minutes: StrictInt = Field(gt=0)
