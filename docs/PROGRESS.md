@@ -42,3 +42,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - Phase 12 · Issue #5 · Persist clipped evidence intervals for missing, stale and conflicting inputs and known warnings, independently for both windows.
 
 - Phase 13 · Issue #6 · Render the latest archived run offline with local times, source intervals, missing evidence and explicit limits.
+
+- Phase 14 · Issue #7 · Export responsive offline snapshots with escaped evidence, visible status labels, restrictive content policy and no overwrite.

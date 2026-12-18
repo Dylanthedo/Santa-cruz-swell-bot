@@ -52,7 +52,7 @@ Make stored results readable on a phone-sized screen.
 - **Requirements and acceptance** — Generate a responsive local HTML file with time, status, window details and uncertainty. Escape untrusted content. No server, remote assets or analytics.
 - **Regression tests** — Markup injection, offline operation, narrow viewport, missing evidence and warning display.
 - **Owner decisions** — Decide whether any future hosting or shared access is appropriate.
-- **Status** — [Issue #7](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/7) · Planned.
+- **Status** — [Issue #7](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/7) · Draft on phase-14-dashboard, based on PR #15.
 
 ## Phase 15 · Simulated notification delivery
 
