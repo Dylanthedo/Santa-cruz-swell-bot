@@ -58,3 +58,7 @@ The SC150 parser checks declared array sizes, every cell's metadata bounds, chro
 ### CAP identity verification
 
 Within each alert query, collect identities across all pages before applying updates or cancellations. A reference must resolve to an unambiguous older predecessor. Supplied issue timestamps must match the same instant, and supplied sender identifiers must agree. Missing predecessors or conflicting duplicate messages mark the snapshot incomplete and prevent that operation from suppressing any warning. A positive update still contributes its own overlapping warning. This does not establish future hazard coverage.
+
+### Window evidence intervals
+
+Each stored result includes UTC evidence intervals clipped to the window. Missing and conflicting fields are reported between consecutive evidence boundaries. Stale or future records and explicit warnings retain their source. An outage or incomplete alert snapshot remains a separate run diagnostic. No confidence scores or clearance are inferred from absent data. Older snapshots lack interval details.

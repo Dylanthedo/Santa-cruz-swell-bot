@@ -64,3 +64,34 @@ def test_dst(month: int, day: int, hour: int) -> None:
     result = evaluate([], datetime(2026, month, day, 8, tzinfo=UTC), cfg)[0]
     assert "ambiguous or nonexistent local boundary" in result.reasons
     assert result.status == Status.UNKNOWN
+
+
+def test_clipped_uncertainty_and_hazard() -> None:
+    late = ROW.model_copy(
+        update={
+            "valid_from": NOON,
+            "valid_until": NOON + timedelta(hours=5),
+            "hazards": ("Gale Warning",),
+            "gust_knots": None,
+            "issued_at": NOW - timedelta(hours=5),
+        }
+    )
+    morning, extended = evaluate([ROW, late], NOW, CFG)[:2]
+    assert not morning.evidence and extended.status == Status.BLOCKED
+    assert all(e.start == NOON and e.end == extended.end for e in extended.evidence)
+    assert {"Gale Warning", "missing gust_knots", "stale or future evidence"} <= {
+        e.finding for e in extended.evidence
+    }
+    assert (
+        extended.model_validate_json(extended.model_dump_json()).evidence
+        == extended.evidence
+    )
+
+
+def test_conflict_provenance() -> None:
+    other = ROW.model_copy(update={"wind_knots": 1, "source": "other"})
+    result = evaluate([ROW, other], NOW, CFG)[0]
+    assert result.status == Status.UNKNOWN
+    (conflict,) = result.evidence
+    assert conflict.finding == "conflicting wind_knots"
+    assert set(conflict.sources) == {ROW.source, "other"}

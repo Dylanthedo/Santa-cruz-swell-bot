@@ -36,3 +36,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - Phase 10 · Issue #3 · Validate dated candidate polygons and report point, zone and grid evidence without granting permission. Operator boundaries remain unknown.
 
 - Phase 11 · Issue #4 · Report deduplicated prospective wave errors by lead group. No local skill estimate without comparable observations. Adopt the owner efficiency policy at this checkpoint.
+
+- PR #11 review PRR_kwDOWWagPs8AAAABfeHGcQ on c793211e69600a1fb2389f7d0c476a95cb37d888 found no actionable defect.
+
+- Phase 12 · Issue #5 · Persist clipped evidence intervals for missing, stale and conflicting inputs and known warnings, independently for both windows.
