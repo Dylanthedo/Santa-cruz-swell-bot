@@ -151,4 +151,115 @@ def test_reject_unverifiable_archive(case: str) -> None:
             )
             if case == "observation conflict":
                 obs = obs.model_copy(update={"wave_ft": 1})
-        assert "Insufficient" in accuracy(db)
+        result = accuracy(db)
+        assert "Insufficient" in result and "MAE" not in result
+        assert {
+            "late": "Late retrieval attempts=2",
+            "observation conflict": "conflicting observation times=1",
+            "forecast conflict": "conflicting forecast pairs=1",
+        }.get(case, "geography/grid=2") in result
+
+
+def test_diagnostic_funnel_is_private_and_read_only(tmp_path: Path) -> None:
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    path = tmp_path / "history.db"
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    h = timedelta(hours=1)
+    key = "36.934,-122.034"
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        wave_ft=1,
+        issued_at=start,
+        retrieved_at=start,
+        valid_from=start,
+        valid_until=start + 2 * h,
+    )
+    obs = Observation(
+        source="NDBC 46269",
+        wave_ft=2,
+        wind_knots=None,
+        gust_knots=None,
+        observed_at=start + h,
+        retrieved_at=start + h,
+    )
+    with closing(open_history(path)) as db:
+        assert "matched pairs=0" in accuracy(db)
+        for i in range(2):
+            save(
+                db,
+                key,
+                start + timedelta(minutes=i),
+                cfg,
+                benchmark_products(),
+                [row],
+                [],
+                [],
+            )
+        empty = accuracy(db)
+        assert "Station runs missing=2" in empty and "MAE" not in empty
+        assert "no aligned observation=2" in empty
+        save(
+            db,
+            key,
+            start + 2 * h,
+            cfg,
+            {"point": "PRIVATE_MARKER"},
+            [row],
+            ["point_buoy"],
+            [],
+        )
+        for i in range(2):
+            save(
+                db,
+                key,
+                start + (3 + i) * h,
+                cfg,
+                {"normalized_point_buoy": obs.model_dump_json()},
+                [],
+                [],
+                [],
+            )
+        db.execute(
+            "UPDATE runs SET records=? WHERE id=1",
+            (json.dumps([None, "PRIVATE_MARKER", [], row.model_dump(mode="json")]),),
+        )
+        db.execute("UPDATE runs SET records='PRIVATE_MARKER' WHERE id=2")
+        db.commit()
+    before = path.read_bytes()
+    with closing(readonly(path)) as db:
+        report = accuracy(db)
+        assert db.total_changes == 0
+    assert path.read_bytes() == before
+    assert (
+        "Eligible observations=1 | eligible forecast intervals=1 | matched pairs=1"
+        in report
+    )
+    assert "Station runs missing=2 | rejected=1" in report
+    assert "geography/grid=1" in report and "n=1 | bias -1.00 | MAE 1.00" in report
+    assert key not in report and "PRIVATE_MARKER" not in report
+
+    assert "invalid source or record=3" in report
+    assert "Malformed archive runs=1" in report
+
+
+@pytest.mark.parametrize(
+    "column,payload",
+    [
+        ("products", "null"),
+        ("failures", "[null]"),
+        ("records", "{}"),
+        ("records", None),
+    ],
+)
+def test_bad_archive_container(column: str, payload: str | None) -> None:
+    with closing(open_history(Path(":memory:"))) as db:
+        db.execute(
+            "INSERT INTO runs(location, products, failures, records) VALUES(?, '{}', '[]','[]')",
+            ("36.934,-122.034",),
+        )
+        db.execute(f"UPDATE runs SET {column}=?", (payload,))
+        db.execute("PRAGMA query_only=ON")
+        report = accuracy(db)
+        assert "Malformed archive runs=1" in report and "matched pairs=0" in report

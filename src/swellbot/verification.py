@@ -63,56 +63,128 @@ def benchmark_geography(raw: str) -> bool:
             and (grid["gridId"], str(grid["gridX"]), str(grid["gridY"]))
             == ("MTR", "91", "65")
         )
-    except (KeyError, TypeError, ValueError, AttributeError):
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
         return False
+
+
+def _archive_list(raw: str) -> list:
+    values = json.loads(raw)
+    if not isinstance(values, list):
+        raise ValueError
+    return values
+
+
+def _failures(raw: str) -> list[str]:
+    names = _archive_list(raw)
+    if not all(isinstance(name, str) for name in names):
+        raise ValueError
+    return names
 
 
 def accuracy(db: sqlite3.Connection) -> str:
     """One error per observation and forecast issuance. Omit conflicting repeats."""
     observations: dict[datetime, Observation] = {}
     conflicts = set()
-    for raw, failures in db.execute(
-        "SELECT products,failures FROM runs WHERE location=?", ("36.934,-122.034",)
+    missing = rejected = bad_geo = invalid_source = late = unaligned = 0
+    malformed_runs: set[int] = set()
+    forecast_keys = set()
+    for run_id, raw, failures in db.execute(
+        "SELECT id,products,failures FROM runs WHERE location=?", ("36.934,-122.034",)
     ):
-        data = json.loads(raw)
-        if "normalized_point_buoy" not in data or any(
-            f.startswith("point_buoy") for f in json.loads(failures)
-        ):
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError
+            names = _failures(failures)
+        except (ValueError, TypeError, RecursionError):
+            malformed_runs.add(run_id)
             continue
-        obs = Observation.model_validate_json(data["normalized_point_buoy"])
-        if obs.source != "NDBC 46269" or obs.wave_ft is None:
+        if any(f.startswith("point_buoy") for f in names):
+            rejected += 1
+            continue
+        if "normalized_point_buoy" not in data:
+            missing += 1
+            continue
+        try:
+            obs = Observation.model_validate_json(data["normalized_point_buoy"])
+        except (ValueError, TypeError):
+            rejected += 1
+            continue
+        if (
+            obs.source != "NDBC 46269"
+            or obs.wave_ft is None
+            or obs.retrieved_at < obs.observed_at
+        ):
+            rejected += 1
             continue
         at = obs.observed_at.astimezone(UTC)
         if observations.setdefault(at, obs).wave_ft != obs.wave_ft:
             conflicts.add(at)
     times = sorted(observations.keys() - conflicts)
     pairs: dict[tuple[datetime, datetime], set[float]] = defaultdict(set)
-    for raw, failures, products in db.execute(
-        "SELECT records,failures,products FROM runs WHERE location=?",
+    for run_id, raw, failures, products in db.execute(
+        "SELECT id,records,failures,products FROM runs WHERE location=?",
         ("36.934,-122.034",),
     ):
-        if not benchmark_geography(products) or any(
-            f.startswith(("grid", "unverified marine zone", "point geometry"))
-            for f in json.loads(failures)
-        ):
+        if run_id in malformed_runs:
             continue
-        for record in json.loads(raw):
+        try:
+            records = _archive_list(raw)
+            names = _failures(failures)
+        except (ValueError, TypeError, RecursionError):
+            malformed_runs.add(run_id)
+            continue
+        verified = benchmark_geography(products) and not any(
+            f.startswith(("grid", "unverified marine zone", "point geometry"))
+            for f in names
+        )
+        for record in records:
+            if not isinstance(record, dict):
+                invalid_source += 1
+                continue
             if record.get("wave_ft") is None:
                 continue
-            row = MarineForecast.model_validate(record)
-            for at in times[
+            if not verified:
+                bad_geo += 1
+                continue
+            try:
+                row = MarineForecast.model_validate(record)
+            except ValueError:
+                invalid_source += 1
+                continue
+            if row.location != "36.934,-122.034":
+                bad_geo += 1
+                continue
+            if row.product != "grid" or row.source != "NWS grid":
+                invalid_source += 1
+                continue
+            forecast_keys.add((row.issued_at, row.valid_from, row.valid_until))
+            candidates = times[
                 bisect_left(times, row.valid_from) : bisect_left(times, row.valid_until)
-            ]:
+            ]
+            if not candidates:
+                unaligned += 1
+            for at in candidates:
                 pair = wave_pair(row, observations[at])
                 if pair:
                     pairs[at, row.issued_at].add(pair.error_ft)
+                else:
+                    late += 1
     groups: dict[int, list[float]] = defaultdict(list)
     for (at, issued), values in pairs.items():
         if len(values) == 1:
             groups[(at - issued).days].append(next(iter(values)))
+    matched = sum(map(len, groups.values()))
+    lines = [
+        f"Eligible observations={len(times)} | eligible forecast intervals={len(forecast_keys)} | matched pairs={matched}",
+        f"Station runs missing={missing} | rejected={rejected} | conflicting observation times={len(conflicts)}",
+        f"Forecast records excluded for geography/grid={bad_geo} | invalid source or record={invalid_source} | no aligned observation={unaligned}",
+        f"Malformed archive runs={len(malformed_runs)}",
+        f"Late retrieval attempts={late} | conflicting forecast pairs={len(pairs) - matched}",
+    ]
     if not groups:
-        return "Insufficient evidence for matched wave errors."
-    lines = ["Experimental wave errors in feet | NWS minus NDBC 46269"]
+        return "\n".join(["Insufficient evidence for matched wave errors.", *lines])
+    lines.append("Experimental wave errors in feet | NWS minus NDBC 46269")
     for day, errors in sorted(groups.items()):
         lines.append(
             f"{24 * day}–{24 * (day + 1)} h | n={len(errors)} | bias {fmean(errors):+.2f} | MAE {fmean(map(abs, errors)):.2f}"
