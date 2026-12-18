@@ -68,3 +68,31 @@ def test_local_transition_queue(tmp_path: Path) -> None:
             "BLOCKED",
         ]
         assert all("No guarantee" in body for body in bodies)
+
+
+def test_archived_report(tmp_path: Path) -> None:
+    from swellbot.models import MarineForecast
+    from swellbot.report import latest
+
+    with closing(open_history(tmp_path / "report.db")) as db:
+        assert "No archived" in latest(db).text()
+        start = NOW.replace(hour=20)
+        row = MarineForecast(
+            source="test source",
+            issued_at=NOW,
+            retrieved_at=NOW,
+            valid_from=start,
+            valid_until=start.replace(hour=23),
+            gust_knots=9,
+        )
+        save(db, "test", NOW, CFG, {}, [row], [], evaluate([row], NOW, CFG))
+        report = latest(db)
+        assert len(report.windows) == 14
+        assert "cannot guarantee" in report.text()
+        assert "Gusts 9.00 kn" not in " ".join(report.windows[2][2])
+        assert "Gusts 9.00 kn" in " ".join(report.windows[3][2])
+        assert "12:00 PST" in report.text() and "Gusts 9.00 kn" in report.text()
+        assert (
+            "test source" in report.text() and "Visibility unavailable" in report.text()
+        )
+        assert "outside preference gust_knots" in report.text()

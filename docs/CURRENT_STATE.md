@@ -7,3 +7,5 @@ Phase 10 draft PR #12 adds configurable geographic evidence. Phase 11 adds read-
 Read docs/ROADMAP.md for dependencies and owner decisions. Only tested topic pushes and draft reviews are authorized. Do not merge, deploy, contact real recipients or spend money.
 
 Phase 12 · Hazard coverage and uncertainty on phase-12-uncertainty.
+
+Phase 13 · Human-readable fishing reports on phase-13-reports.
