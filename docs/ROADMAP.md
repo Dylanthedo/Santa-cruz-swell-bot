@@ -72,7 +72,7 @@ Verify repeatability through outages, restarts and repeated workloads.
 - **Requirements and acceptance** — Run offline fault and recovery cases plus a bounded workload. Confirm no overlapping polling, partial transactions or duplicated transitions. Document recovery steps and observed limits.
 - **Regression tests** — Transient and persistent outage, lock contention, interrupted write, restart and repeated seven-day runs.
 - **Owner decisions** — Set operating resource limits, retention and recovery objectives.
-- **Status** — [Issue #9](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/9) · Planned.
+- **Status** — [Issue #9](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/9) · Draft on phase-16-recovery, based on PR #17.
 
 ## Phase 17 · Deployment preparation only
 
