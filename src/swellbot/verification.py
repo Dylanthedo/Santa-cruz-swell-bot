@@ -63,8 +63,22 @@ def benchmark_geography(raw: str) -> bool:
             and (grid["gridId"], str(grid["gridX"]), str(grid["gridY"]))
             == ("MTR", "91", "65")
         )
-    except (KeyError, TypeError, ValueError, AttributeError):
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
         return False
+
+
+def _archive_list(raw: str) -> list:
+    values = json.loads(raw)
+    if not isinstance(values, list):
+        raise ValueError
+    return values
+
+
+def _failures(raw: str) -> list[str]:
+    names = _archive_list(raw)
+    if not all(isinstance(name, str) for name in names):
+        raise ValueError
+    return names
 
 
 def accuracy(db: sqlite3.Connection) -> str:
@@ -72,12 +86,20 @@ def accuracy(db: sqlite3.Connection) -> str:
     observations: dict[datetime, Observation] = {}
     conflicts = set()
     missing = rejected = bad_geo = invalid_source = late = unaligned = 0
+    malformed_runs: set[int] = set()
     forecast_keys = set()
-    for raw, failures in db.execute(
-        "SELECT products,failures FROM runs WHERE location=?", ("36.934,-122.034",)
+    for run_id, raw, failures in db.execute(
+        "SELECT id,products,failures FROM runs WHERE location=?", ("36.934,-122.034",)
     ):
-        data = json.loads(raw)
-        if any(f.startswith("point_buoy") for f in json.loads(failures)):
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError
+            names = _failures(failures)
+        except (ValueError, TypeError, RecursionError):
+            malformed_runs.add(run_id)
+            continue
+        if any(f.startswith("point_buoy") for f in names):
             rejected += 1
             continue
         if "normalized_point_buoy" not in data:
@@ -100,15 +122,26 @@ def accuracy(db: sqlite3.Connection) -> str:
             conflicts.add(at)
     times = sorted(observations.keys() - conflicts)
     pairs: dict[tuple[datetime, datetime], set[float]] = defaultdict(set)
-    for raw, failures, products in db.execute(
-        "SELECT records,failures,products FROM runs WHERE location=?",
+    for run_id, raw, failures, products in db.execute(
+        "SELECT id,records,failures,products FROM runs WHERE location=?",
         ("36.934,-122.034",),
     ):
+        if run_id in malformed_runs:
+            continue
+        try:
+            records = _archive_list(raw)
+            names = _failures(failures)
+        except (ValueError, TypeError, RecursionError):
+            malformed_runs.add(run_id)
+            continue
         verified = benchmark_geography(products) and not any(
             f.startswith(("grid", "unverified marine zone", "point geometry"))
-            for f in json.loads(failures)
+            for f in names
         )
-        for record in json.loads(raw):
+        for record in records:
+            if not isinstance(record, dict):
+                invalid_source += 1
+                continue
             if record.get("wave_ft") is None:
                 continue
             if not verified:
@@ -146,6 +179,7 @@ def accuracy(db: sqlite3.Connection) -> str:
         f"Eligible observations={len(times)} | eligible forecast intervals={len(forecast_keys)} | matched pairs={matched}",
         f"Station runs missing={missing} | rejected={rejected} | conflicting observation times={len(conflicts)}",
         f"Forecast records excluded for geography/grid={bad_geo} | invalid source or record={invalid_source} | no aligned observation={unaligned}",
+        f"Malformed archive runs={len(malformed_runs)}",
         f"Late retrieval attempts={late} | conflicting forecast pairs={len(pairs) - matched}",
     ]
     if not groups:

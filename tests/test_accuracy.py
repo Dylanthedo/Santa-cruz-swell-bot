@@ -221,6 +221,12 @@ def test_diagnostic_funnel_is_private_and_read_only(tmp_path: Path) -> None:
                 [],
                 [],
             )
+        db.execute(
+            "UPDATE runs SET records=? WHERE id=1",
+            (json.dumps([None, "PRIVATE_MARKER", [], row.model_dump(mode="json")]),),
+        )
+        db.execute("UPDATE runs SET records='PRIVATE_MARKER' WHERE id=2")
+        db.commit()
     before = path.read_bytes()
     with closing(readonly(path)) as db:
         report = accuracy(db)
@@ -233,3 +239,27 @@ def test_diagnostic_funnel_is_private_and_read_only(tmp_path: Path) -> None:
     assert "Station runs missing=2 | rejected=1" in report
     assert "geography/grid=1" in report and "n=1 | bias -1.00 | MAE 1.00" in report
     assert key not in report and "PRIVATE_MARKER" not in report
+
+    assert "invalid source or record=3" in report
+    assert "Malformed archive runs=1" in report
+
+
+@pytest.mark.parametrize(
+    "column,payload",
+    [
+        ("products", "null"),
+        ("failures", "[null]"),
+        ("records", "{}"),
+        ("records", None),
+    ],
+)
+def test_bad_archive_container(column: str, payload: str | None) -> None:
+    with closing(open_history(Path(":memory:"))) as db:
+        db.execute(
+            "INSERT INTO runs(location, products, failures, records) VALUES(?, '{}', '[]','[]')",
+            ("36.934,-122.034",),
+        )
+        db.execute(f"UPDATE runs SET {column}=?", (payload,))
+        db.execute("PRAGMA query_only=ON")
+        report = accuracy(db)
+        assert "Malformed archive runs=1" in report and "matched pairs=0" in report
