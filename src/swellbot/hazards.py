@@ -87,17 +87,9 @@ def alert_pages(
         for feature in data["features"]:
             try:
                 p = feature["properties"]
-                kind = p["messageType"]
-                sent = instant(p["sent"])
-                if (
-                    p["status"] != "Actual"
-                    or sent > retrieved
-                    or kind not in {"Alert", "Update", "Cancel"}
-                ):
-                    incomplete = True
-                    continue
                 if product.startswith("zone_alerts"):
-                    zones = p["geocode"]["UGC"]
+                    geocode = p.get("geocode")
+                    zones = geocode.get("UGC") if isinstance(geocode, dict) else None
                     if (
                         not isinstance(zones, list)
                         or "PZZ535" not in zones
@@ -107,8 +99,22 @@ def alert_pages(
                             for zone in zones
                         )
                     ):
+                        # A conflicting copy on any page invalidates lifecycle
+                        # effects for this ID, but never removes positive rows.
+                        key = p.get("id")
+                        if isinstance(key, str) and key:
+                            identities[key] = None
                         incomplete = True
                         continue
+                kind = p["messageType"]
+                sent = instant(p["sent"])
+                if (
+                    p["status"] != "Actual"
+                    or sent > retrieved
+                    or kind not in {"Alert", "Update", "Cancel"}
+                ):
+                    incomplete = True
+                    continue
                 if kind != "Cancel":
                     event = p["event"]
                     if event not in SIGNIFICANT:

@@ -615,3 +615,44 @@ def test_zone_lifecycle_scope(kind: str, hour: int, scope: dict, valid: bool) ->
             Status.BLOCKED if active else Status.UNKNOWN,
         ]
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("kind", ["Cancel", "Update"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("hour", [2, 8])
+@pytest.mark.parametrize("bad_scope", [{"UGC": "XPZZ535"}, {}, None])
+def test_ambiguous_zone_operation_retains_warning(
+    kind: str, reverse: bool, hour: int, bad_scope: dict | None
+) -> None:
+    scope = {"UGC": ["PZZ535"]}
+    original = ALERT | {
+        "geocode": scope,
+        "effective": (NOW + hour * H).isoformat(),
+        "expires": (NOW + (hour + 1) * H).isoformat(),
+    }
+    change = replacement({"identifier": "initial"}, kind=kind) | {
+        "geocode": scope,
+        "event": "Storm Warning",
+    }
+    copies = [change, change | {"geocode": bad_scope}]
+    if reverse:
+        copies.reverse()
+    rows, incomplete = alert_pages(
+        [
+            (page(original, copies[0]), NOW, "zone_alerts"),
+            (page(copies[1]), NOW, "zone_alerts:1"),
+        ],
+        POINT.key,
+        NOW,
+    )
+    assert incomplete
+    assert ("Gale Warning",) in [row.hazards for row in rows]
+    assert (("Storm Warning",) in [row.hazards for row in rows]) == (kind == "Update")
+    early, late, *_ = evaluate(
+        rows, NOW, CFG, ["incomplete lifecycle"], location=POINT.key
+    )
+    assert late.status == Status.BLOCKED and "Gale Warning" in late.reasons
+    assert ("Gale Warning" in early.reasons) == (hour == 2)
+    assert early.status == (
+        Status.BLOCKED if hour == 2 or kind == "Update" else Status.UNKNOWN
+    )

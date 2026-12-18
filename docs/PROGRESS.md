@@ -64,3 +64,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
 
 - Phase 21 #25 on 0243089. Require a list of syntactically valid zone codes containing PZZ535 before zone lifecycle processing. Zone warnings remain regional. Synthetic cross-page changes retain overlapping warnings during point outages. Reviews PRR_kwDOWWagPs8AAAABffBqhw (#19 0243089) and PRR_kwDOWWagPs8AAAABffDxJg (#23 034b871) requested no further corrections.
+
+- PR #27 review 6412115484 (PRR_kwDOWWagPs8AAAABfjEeHA) on 9833a982e6604cb8b8e03c9b4debb79c44067f9f. Reproduced 24 cases of malformed zone duplicates suppressing a verified predecessor. Mark the ID ambiguous across pages. Retain independent positive warnings and incomplete coverage for both page orders, including post-noon onset.
