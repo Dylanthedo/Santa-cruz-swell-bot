@@ -62,7 +62,7 @@ Exercise Telegram-style transitions locally without transport.
 - **Requirements and acceptance** — Preview transitions offline. Suppress duplicates, expired and superseded entries. Never read credentials, send or mark previews delivered.
 - **Regression tests** — Repeated runs, expiration, favorable loss, warning transitions, disabled network.
 - **Owner decisions** — Review message wording, quiet hours and recipient policy separately before any live delivery.
-- **Status** — [Issue #8](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/8) · Planned.
+- **Status** — [Issue #8](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/8) · Draft on phase-15-previews, based on PR #16.
 
 ## Phase 16 · Reliability and recovery testing
 

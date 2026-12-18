@@ -3,9 +3,11 @@
 import argparse
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .dashboard import write_snapshot
+from .notifications import simulate
 from .report import latest
 from .verification import accuracy
 
@@ -16,7 +18,9 @@ def readonly(path: Path) -> sqlite3.Connection:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["accuracy", "report", "dashboard"])
+    parser.add_argument(
+        "command", choices=["accuracy", "report", "dashboard", "simulate"]
+    )
     parser.add_argument("--database", type=Path, default=Path("swellbot.sqlite3"))
     parser.add_argument("--output", type=Path, default=Path("swellbot.local.html"))
     args = parser.parse_args()
@@ -24,6 +28,10 @@ def main() -> None:
         parser.error("Private dashboard files must end in .local.html")
     try:
         with closing(readonly(args.database)) as db:
+            if args.command == "simulate":
+                for message in simulate(db, datetime.now(UTC)):
+                    print(message)
+                return
             if args.command == "dashboard":
                 write_snapshot(latest(db), args.output)
                 return
