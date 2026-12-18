@@ -1,21 +1,9 @@
 # SwellBot checkpoint
 
-The Phase 9 baseline is PR #2 at 1367d7c. Review PRR_kwDOWWagPs8AAAABfZ16Iw confirmed the prior corrections without new findings. See docs/PROGRESS.md for the ledger. Roadmap PR #11 and issues #3–10 track the authorized work. Each topic targets its predecessor. Inspect GitHub for current heads and open feedback before editing. Use git log for correction SHAs.
+Phase 27 · Validate every archived assessment during preflight · Issue #36 on codex/phase-27-history-integrity from phase-17-preflight at 0243089. Stream assessment rows across locations and compare parent keys, status, window and aware instants against serialized details. Reject ambiguous JSON. Accept equivalent offsets and legacy results without interval evidence. Tests verify bounded private diagnostics and byte-identical backups. No classification replay, repair or release approval.
 
-Phase 10 draft PR #12 adds configurable geographic evidence. Phase 11 adds read-only prospective wave error summaries. No usable operator polygon, verified local benchmark or comprehensive future hazard coverage is assumed. Separate CDIP reads remain unverified. Preserve the live gate, retain hazards through outages and keep delivery offline.
+Phase 25 #37 on #31 and Phase 26 #38 on #28 await review. Next check independent feedback and new issues. PR #39 review 6414197739 addressed. Strict JSON numeric checks await re-review. Check remote heads before editing.
 
-Read docs/ROADMAP.md for dependencies and owner decisions. Only tested topic pushes and draft reviews are authorized. Do not merge, deploy, contact real recipients or spend money.
+Phase 9 PR #2 supports the roadmap and Phases 10–17 in drafts #11–19. The Phase 17 baseline is 0243089. Parallel topics include Phase 18 model provenance (#23), Phase 19 benchmark diagnostics (#24), Phase 21 warning identity (#27) and Phase 22 grid validation (#28). See docs/PROGRESS.md for review history.
 
-Phase 12 · Hazard coverage and uncertainty on phase-12-uncertainty.
-
-Phase 13 · Human-readable fishing reports on phase-13-reports.
-
-Phase 14 · Local mobile dashboard on phase-14-dashboard.
-
-Phase 15 · Simulated notification delivery on phase-15-previews.
-
-Phase 16 · Reliability and recovery testing on phase-16-recovery.
-
-Phase 17 · Deployment preparation only on phase-17-preflight.
-
-Phase 17 review correction on PR #19 rejects incompatible SQLite table declarations. No other outstanding review finding at this checkpoint. Next independent issues in priority order are #20 SC150 provenance, #21 benchmark exclusions and #22 recurring gaps. Use parallel topic branches based on the integrated Phase 17 draft. Do not infer operator permission or release readiness.
+Operator boundaries, model-run verification and comprehensive hazard coverage remain unresolved. Keep the experimental live gate, both Pacific windows and offline delivery. No merge or release authorized.

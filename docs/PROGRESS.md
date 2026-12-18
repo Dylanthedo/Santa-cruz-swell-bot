@@ -62,3 +62,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 
 - PR #19 review PRR_kwDOWWagPs8AAAABfeSmgw on 0249a50aebdbec11d0117e3f04dc3bf15706abed. Reproduced both constraint-stripped copies passing. Require canonical table definitions and non-null relationship keys. Verify real backups stay byte-identical and release blocked.
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
+
+- #36 · Phase 27 · Validate every archived assessment during preflight on 0243089. Stream assessment rows across locations and compare parent keys, status, window and aware instants against serialized details. Reject ambiguous JSON. Accept equivalent offsets and legacy results without interval evidence. Tests verify bounded private diagnostics and byte-identical backups. No classification replay, repair or release approval. 192 offline tests and both Ruff checks passed.
+
+- PR #39 review 6414197739 (PRR_kwDOWWagPs8AAAABflDj6w) on c0baf4edfd8672a37c87edf3c89fc0a9fb66f469. Reproduced acceptance of NaN, Infinity and -Infinity in nested unknown fields of older assessments. Reject these literals during decoding. Valid extensions and legacy rows still pass. Verified bounded diagnostics, unchanged backup bytes, 196 offline tests and both Ruff checks.

@@ -1,17 +1,64 @@
 """Read-only local checks. This command has no release or override path."""
 
 import argparse
+import json
 import sqlite3
 from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
+from typing import Never
 
 import yaml
 
 from .archive import readonly
 from .config import Settings
+from .evaluate import Result
 from .history import open_history
+from .normalize import instant
 from .report import latest
+
+
+def _reject_constant(_literal: str) -> Never:
+    raise ValueError("Invalid JSON number")
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Ambiguous assessment fields")
+    return fields
+
+
+def _check_assessments(db: sqlite3.Connection) -> None:
+    """Compare stored facts one row at a time, without re-evaluating weather."""
+    rows = db.execute("""
+        SELECT r.location,r.at,w.location,w.window,w.start,w.end,w.status,w.details
+        FROM results w JOIN runs r ON r.id=w.run_id
+    """)
+    for parent, stamp, location, window, start, end, status, raw in rows:
+        if (
+            not isinstance(parent, str)
+            or not parent.strip()
+            or location != parent
+            or not isinstance(window, str)
+            or not window.strip()
+        ):
+            raise ValueError("Invalid assessment key")
+        instant(stamp)
+        left, right = instant(start), instant(end)
+        details = json.loads(
+            raw, object_pairs_hook=_unique_fields, parse_constant=_reject_constant
+        )
+        if (
+            not isinstance(details, dict)
+            or left >= right
+            or instant(details["start"]) != left
+            or instant(details["end"]) != right
+        ):
+            raise ValueError("Invalid assessment bounds")
+        result = Result.model_validate(details)
+        if result.status != status or result.window != window:
+            raise ValueError("Inconsistent assessment")
 
 
 def check_history(path: Path) -> None:
@@ -33,6 +80,10 @@ def check_history(path: Path) -> None:
         if db.execute("""SELECT 1 FROM outbox WHERE run_id IS NULL OR window IS NULL
                          UNION ALL SELECT 1 FROM results WHERE run_id IS NULL OR window IS NULL LIMIT 1""").fetchone():
             raise ValueError("Missing history key")
+        try:
+            _check_assessments(db)
+        except (TypeError, ValueError, KeyError, OverflowError, RecursionError):
+            raise ValueError("Invalid assessment record") from None
         if not latest(db).windows:
             raise ValueError("No archived assessments")
 
@@ -63,6 +114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         KeyError,
         AttributeError,
         OverflowError,
+        RecursionError,
     ):
         print("History unavailable, empty, invalid or incompatible.")
         return 2
