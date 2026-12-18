@@ -263,3 +263,96 @@ def test_bad_archive_container(column: str, payload: str | None) -> None:
         db.execute("PRAGMA query_only=ON")
         report = accuracy(db)
         assert "Malformed archive runs=1" in report and "matched pairs=0" in report
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("gridId", "XXX"),
+        ("gridId", None),
+        ("gridId", "missing"),
+        ("gridX", "91"),
+        ("gridY", "65"),
+        ("gridX", 91.0),
+        ("gridY", 65.0),
+        ("gridX", True),
+        ("gridY", False),
+        ("gridX", None),
+        ("gridY", None),
+        ("gridX", "missing"),
+        ("gridY", "missing"),
+        ("gridX", 90),
+        ("gridY", 66),
+    ],
+)
+def test_archived_grid_identity(tmp_path: Path, field: str, value: object) -> None:
+    path = tmp_path / "history.db"
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    key = "36.934,-122.034"
+    t = datetime(2026, 1, 1, tzinfo=UTC)
+    h = timedelta(hours=1)
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        wave_ft=1,
+        issued_at=t,
+        retrieved_at=t,
+        valid_from=t,
+        valid_until=t + 2 * h,
+    )
+    obs = Observation(
+        source="NDBC 46269",
+        wave_ft=2,
+        wind_knots=None,
+        gust_knots=None,
+        observed_at=t + h,
+        retrieved_at=t + h,
+    )
+    bad = benchmark_products()
+    grid = json.loads(bad["grid"])
+    if value == "missing":
+        del grid["properties"][field]
+    else:
+        grid["properties"][field] = value
+    bad["grid"] = json.dumps(grid)
+    with closing(open_history(path)) as db:
+        for i in range(2):
+            save(
+                db,
+                key,
+                t + timedelta(minutes=i),
+                cfg,
+                bad,
+                [row.model_copy(update={"wave_ft": 4 + i})],
+                [],
+                [],
+            )
+        save(
+            db,
+            key,
+            t + h,
+            cfg,
+            {"normalized_point_buoy": obs.model_dump_json()},
+            [],
+            [],
+            [],
+        )
+    for valid in (False, True):
+        if valid:
+            with closing(open_history(path)) as db:
+                save(db, key, t + 2 * h, cfg, benchmark_products(), [row], [], [])
+        before = path.read_bytes()
+        with closing(readonly(path)) as db:
+            report = accuracy(db)
+            assert db.total_changes == 0
+        assert path.read_bytes() == before
+        assert (
+            "geography/grid=2" in report and key not in report and "MTR" not in report
+        )
+        if valid:
+            assert "eligible forecast intervals=1 | matched pairs=1" in report
+            assert "0–24 h | n=1 | bias -1.00 | MAE 1.00" in report
+        else:
+            assert "eligible forecast intervals=0 | matched pairs=0" in report
+            assert "MAE" not in report and "bias" not in report
