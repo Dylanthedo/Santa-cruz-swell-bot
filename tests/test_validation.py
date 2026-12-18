@@ -856,3 +856,155 @@ def test_page_freshness_controls_replacement(
         )
         assert late.status == (Status.BLOCKED if blocked else Status.UNKNOWN)
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "case", ["discovery", "nested", "undecodable", "shape", "failed"]
+)
+def test_bad_response_keeps_afternoon_warning(case: str) -> None:
+    deep = "[" * 20000 + '"PRIVATE_MARKER"' + "]" * 20000
+    warning = ALERT | {
+        "effective": (NOW + 8 * H).isoformat(),
+        "expires": (NOW + 9 * H).isoformat(),
+    }
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/") and case == "discovery":
+            return httpx.Response(200, text=deep)
+        if "cursor" in request.url.params:
+            if case == "failed":
+                return httpx.Response(404)
+            return httpx.Response(
+                200,
+                text={"nested": deep, "undecodable": "PRIVATE_MARKER", "shape": "[]"}[
+                    case
+                ],
+            )
+        if request.url.path == "/alerts/active":
+            payload = json.loads(page(warning))
+            if case != "discovery":
+                payload["pagination"] = {
+                    "next": f"{NWS}/alerts/active?point={POINT.key}&cursor=2"
+                }
+            return httpx.Response(200, json=payload)
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        assert (early.status, late.status) == (Status.UNKNOWN, Status.BLOCKED)
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        assert "Gale Warning" in records and "PRIVATE_MARKER" not in failures
+        assert "PRIVATE_MARKER" not in str(late.diagnostics)
+        assert ("grid" if case == "discovery" else "alerts pagination") in json.loads(
+            failures
+        )
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "metadata", [False, 0, 1, [], {}, "", {"next": False}, {"next": 42}, None]
+)
+def test_terminal_pagination_shape(metadata: object) -> None:
+    _, diagnostics = alert_run(json.loads(page()) | {"pagination": metadata})
+    assert ("alerts pagination" in diagnostics) == (metadata is not None)
+    assert ("alerts checked, no known active hazard" in diagnostics) == (
+        metadata is None
+    )
+
+
+def test_broken_continuation_cannot_authorize_cancellation() -> None:
+    change = replacement({"identifier": "initial"})
+    states, diagnostics = alert_run(
+        json.loads(page(ALERT, change)) | {"pagination": False}
+    )
+    assert states[:2] == [Status.BLOCKED, Status.BLOCKED]
+    assert "alerts pagination" in diagnostics
+
+
+@pytest.mark.parametrize("hour", [2, 8])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "type",
+        "features",
+        "feature",
+        "invalid",
+        "missing",
+        "future",
+        "stale",
+        "complete",
+    ],
+)
+def test_terminal_page_controls_prior_cancellation(case: str, hour: int) -> None:
+    warning = ALERT | {
+        "effective": (NOW + hour * H).isoformat(),
+        "expires": (NOW + (hour + 1) * H).isoformat(),
+    }
+    cancel = replacement({"identifier": "initial"})
+    first = json.loads(page(warning, cancel))
+    first["pagination"] = {"next": f"{NWS}/alerts/active?point={POINT.key}&cursor=2"}
+    terminal = json.loads(page())
+    if case == "missing":
+        del terminal["updated"]
+    else:
+        terminal.update(
+            {
+                "type": {"type": "garbage"},
+                "features": {"features": False},
+                "feature": {"features": [None]},
+                "invalid": {"updated": "invalid"},
+                "future": {"updated": (NOW + H).isoformat()},
+                "stale": {
+                    "updated": (
+                        NOW - timedelta(minutes=CFG.alert_snapshot_minutes + 1)
+                    ).isoformat()
+                },
+                "complete": {"pagination": None},
+            }[case]
+        )
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {
+                        "forecastZone": NWS + "/zones/forecast/PZZ535",
+                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                    },
+                },
+            )
+        if "zone" in request.url.params:
+            zone = {"geocode": {"UGC": ["PZZ535"]}}
+            return httpx.Response(200, text=page(warning | zone, cancel | zone))
+        if "point" in request.url.params:
+            return httpx.Response(
+                200, json=terminal if "cursor" in request.url.params else first
+            )
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        broken = case != "complete"
+        assert ("Gale Warning" in records) == broken
+        assert ("alerts checked, no known active hazard" in late.diagnostics) == (
+            not broken
+        )
+        assert "zone_alerts checked, no known active hazard" in late.diagnostics
+        assert any(f.startswith("alerts") for f in json.loads(failures)) == broken
+        assert early.status == (
+            Status.BLOCKED if broken and hour == 2 else Status.UNKNOWN
+        )
+        assert late.status == (Status.BLOCKED if broken else Status.UNKNOWN)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
