@@ -1,5 +1,9 @@
 # SwellBot checkpoint
 
+Phase 21 · #25 on codex/phase-21-zone-scope. Malformed zone scope cannot retire warnings. Next address PR #24 malformed archive records and #26 grid identity.
+
+Independent topics use Phase 17 PR #19 at 0243089. Phase 18 is PR #23 at 034b871. Phase 19 is PR #24. Phase 20 (#22) tracks recurring gaps. No merge or release authorized.
+
 The Phase 9 baseline is PR #2 at 1367d7c. Review PRR_kwDOWWagPs8AAAABfZ16Iw confirmed the prior corrections without new findings. See docs/PROGRESS.md for the ledger. Roadmap PR #11 and issues #3–10 track the authorized work. Each topic targets its predecessor. Inspect GitHub for current heads and open feedback before editing. Use git log for correction SHAs.
 
 Phase 10 draft PR #12 adds configurable geographic evidence. Phase 11 adds read-only prospective wave error summaries. No usable operator polygon, verified local benchmark or comprehensive future hazard coverage is assumed. Separate CDIP reads remain unverified. Preserve the live gate, retain hazards through outages and keep delivery offline.
@@ -17,5 +21,3 @@ Phase 15 · Simulated notification delivery on phase-15-previews.
 Phase 16 · Reliability and recovery testing on phase-16-recovery.
 
 Phase 17 · Deployment preparation only on phase-17-preflight.
-
-Phase 17 review correction on PR #19 rejects incompatible SQLite table declarations. No other outstanding review finding at this checkpoint. Next independent issues in priority order are #20 SC150 provenance, #21 benchmark exclusions and #22 recurring gaps. Use parallel topic branches based on the integrated Phase 17 draft. Do not infer operator permission or release readiness.

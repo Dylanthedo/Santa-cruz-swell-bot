@@ -1,6 +1,7 @@
 """Point-filtered active alerts supply positive evidence only."""
 
 import json
+import re
 from datetime import datetime
 
 from .models import MarineForecast
@@ -95,11 +96,19 @@ def alert_pages(
                 ):
                     incomplete = True
                     continue
-                if product.startswith("zone_alerts") and "PZZ535" not in p.get(
-                    "geocode", {}
-                ).get("UGC", []):
-                    incomplete = True
-                    continue
+                if product.startswith("zone_alerts"):
+                    zones = p["geocode"]["UGC"]
+                    if (
+                        not isinstance(zones, list)
+                        or "PZZ535" not in zones
+                        or not all(
+                            isinstance(zone, str)
+                            and re.fullmatch(r"[A-Z]{2}Z[0-9]{3}", zone)
+                            for zone in zones
+                        )
+                    ):
+                        incomplete = True
+                        continue
                 if kind != "Cancel":
                     event = p["event"]
                     if event not in SIGNIFICANT:
