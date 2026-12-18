@@ -1,6 +1,11 @@
 """Offline pairing only. Scores never enter fishing decisions."""
 
-from datetime import UTC
+import json
+import sqlite3
+from bisect import bisect_left
+from collections import defaultdict
+from datetime import UTC, datetime
+from statistics import fmean
 
 from pydantic import BaseModel
 
@@ -38,3 +43,78 @@ def wave_pair(forecast: MarineForecast, observation: Observation) -> WavePair | 
         lead_seconds=(at - forecast.issued_at.astimezone(UTC)).total_seconds(),
         error_ft=forecast.wave_ft - observation.wave_ft,
     )
+
+
+def benchmark_geography(raw: str) -> bool:
+    """Require affirmative stored discovery evidence, including for older archives."""
+    from .geography import Point, discovery_error
+    from .providers import NWS
+
+    try:
+        products = json.loads(raw)
+        discovery = json.loads(products["point"])
+        props = discovery["properties"]
+        grid = json.loads(products["grid"])["properties"]
+        return (
+            discovery_error(discovery, Point(latitude=36.934, longitude=-122.034))
+            is None
+            and props["forecastZone"] == NWS + "/zones/forecast/PZZ535"
+            and props["forecastGridData"] == NWS + "/gridpoints/MTR/91,65"
+            and (grid["gridId"], str(grid["gridX"]), str(grid["gridY"]))
+            == ("MTR", "91", "65")
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def accuracy(db: sqlite3.Connection) -> str:
+    """One error per observation and forecast issuance. Omit conflicting repeats."""
+    observations: dict[datetime, Observation] = {}
+    conflicts = set()
+    for raw, failures in db.execute(
+        "SELECT products,failures FROM runs WHERE location=?", ("36.934,-122.034",)
+    ):
+        data = json.loads(raw)
+        if "normalized_point_buoy" not in data or any(
+            f.startswith("point_buoy") for f in json.loads(failures)
+        ):
+            continue
+        obs = Observation.model_validate_json(data["normalized_point_buoy"])
+        if obs.source != "NDBC 46269" or obs.wave_ft is None:
+            continue
+        at = obs.observed_at.astimezone(UTC)
+        if observations.setdefault(at, obs).wave_ft != obs.wave_ft:
+            conflicts.add(at)
+    times = sorted(observations.keys() - conflicts)
+    pairs: dict[tuple[datetime, datetime], set[float]] = defaultdict(set)
+    for raw, failures, products in db.execute(
+        "SELECT records,failures,products FROM runs WHERE location=?",
+        ("36.934,-122.034",),
+    ):
+        if not benchmark_geography(products) or any(
+            f.startswith(("grid", "unverified marine zone", "point geometry"))
+            for f in json.loads(failures)
+        ):
+            continue
+        for record in json.loads(raw):
+            if record.get("wave_ft") is None:
+                continue
+            row = MarineForecast.model_validate(record)
+            for at in times[
+                bisect_left(times, row.valid_from) : bisect_left(times, row.valid_until)
+            ]:
+                pair = wave_pair(row, observations[at])
+                if pair:
+                    pairs[at, row.issued_at].add(pair.error_ft)
+    groups: dict[int, list[float]] = defaultdict(list)
+    for (at, issued), values in pairs.items():
+        if len(values) == 1:
+            groups[(at - issued).days].append(next(iter(values)))
+    if not groups:
+        return "Insufficient evidence for matched wave errors."
+    lines = ["Experimental wave errors in feet | NWS minus NDBC 46269"]
+    for day, errors in sorted(groups.items()):
+        lines.append(
+            f"{24 * day}–{24 * (day + 1)} h | n={len(errors)} | bias {fmean(errors):+.2f} | MAE {fmean(map(abs, errors)):.2f}"
+        )
+    return "\n".join(lines)

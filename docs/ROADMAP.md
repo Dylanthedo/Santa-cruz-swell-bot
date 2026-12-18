@@ -22,7 +22,7 @@ Measure prospective significant wave height errors without look-ahead.
 - **Requirements and acceptance** — Match archived forecasts to comparable later observations. Deduplicate repeated runs. Show sample count, signed bias and mean absolute error in feet by lead time. Report insufficient evidence when unmatched.
 - **Regression tests** — Wrong station, interval edges, duplicates, late retrieval, known error and empty archive.
 - **Owner decisions** — Approve reference instruments, averaging periods and sample requirements before drawing conclusions.
-- **Status** — [Issue #4](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/4) · Planned.
+- **Status** — [Issue #4](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/4) · Draft on phase-11-accuracy, based on PR #12.
 
 ## Phase 12 · Hazard coverage and uncertainty
 

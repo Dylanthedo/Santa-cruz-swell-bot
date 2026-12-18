@@ -1,0 +1,7 @@
+# SwellBot checkpoint
+
+The Phase 9 baseline is PR #2 at 1367d7c. Review PRR_kwDOWWagPs8AAAABfZ16Iw confirmed the prior corrections without new findings. See docs/PROGRESS.md for the ledger. Roadmap PR #11 and issues #3–10 track the authorized work. Each topic targets its predecessor. Inspect GitHub for current heads and open feedback before editing. Use git log for correction SHAs.
+
+Phase 10 draft PR #12 adds configurable geographic evidence. Phase 11 adds read-only prospective wave error summaries. No usable operator polygon, verified local benchmark or comprehensive future hazard coverage is assumed. Separate CDIP reads remain unverified. Preserve the live gate, retain hazards through outages and keep delivery offline.
+
+Read docs/ROADMAP.md for dependencies and owner decisions. Only tested topic pushes and draft reviews are authorized. Do not merge, deploy, contact real recipients or spend money.

@@ -1,0 +1,154 @@
+import json
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from swellbot.archive import readonly
+from swellbot.config import Settings
+from swellbot.history import open_history, save
+from swellbot.models import MarineForecast
+from swellbot.normalize import Observation
+from swellbot.providers import NWS
+from swellbot.verification import accuracy
+
+
+@pytest.mark.parametrize(
+    ("offset", "station", "expected"),
+    [(1, "46269", True), (2, "46269", False), (1, "46236", False), (0, "46269", False)],
+)
+def test_accuracy(tmp_path: Path, offset: int, station: str, expected: bool) -> None:
+    path = tmp_path / "archive.db"
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    h = timedelta(hours=1)
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    key = "36.934,-122.034"
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        wave_ft=1,
+        issued_at=start,
+        retrieved_at=start,
+        valid_from=start,
+        valid_until=start + 2 * h,
+    )
+    obs = Observation(
+        source="NDBC " + station,
+        wave_ft=2,
+        wind_knots=None,
+        gust_knots=None,
+        observed_at=start + offset * h,
+        retrieved_at=start + 3 * h,
+    )
+    products = benchmark_products()
+    with closing(open_history(path)) as db:
+        assert "Insufficient" in accuracy(db)
+        for n in (0, 1):
+            save(db, key, start + timedelta(minutes=n), cfg, products, [row], [], [])
+        save(
+            db,
+            key,
+            start + 3 * h,
+            cfg,
+            {"normalized_point_buoy": obs.model_dump_json()},
+            [],
+            [],
+            [],
+        )
+    with closing(readonly(path)) as db:
+        assert (
+            "n=1 | bias -1.00 | MAE 1.00" if expected else "Insufficient"
+        ) in accuracy(db)
+
+
+def benchmark_products() -> dict[str, str]:
+    return {
+        "point": json.dumps(
+            {
+                "geometry": {"type": "Point", "coordinates": [-122.034, 36.934]},
+                "properties": {
+                    "forecastZone": NWS + "/zones/forecast/PZZ535",
+                    "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                },
+            }
+        ),
+        "grid": json.dumps({"properties": {"gridId": "MTR", "gridX": 91, "gridY": 65}}),
+    }
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "missing zone",
+        "wrong zone",
+        "missing grid",
+        "wrong grid",
+        "flag",
+        "late",
+        "forecast conflict",
+        "observation conflict",
+    ],
+)
+def test_reject_unverifiable_archive(case: str) -> None:
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    key = "36.934,-122.034"
+    t = datetime(2026, 1, 1, tzinfo=UTC)
+    h = timedelta(hours=1)
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        wave_ft=1,
+        issued_at=t,
+        retrieved_at=t + h if case == "late" else t,
+        valid_from=t,
+        valid_until=t + 2 * h,
+    )
+    obs = Observation(
+        source="NDBC 46269",
+        wave_ft=2,
+        wind_knots=None,
+        gust_knots=None,
+        observed_at=t + h,
+        retrieved_at=t + 2 * h,
+    )
+    products = benchmark_products()
+    if case == "missing zone":
+        products.pop("point")
+    if case == "wrong zone":
+        products["point"] = products["point"].replace("PZZ535", "PZZ000")
+    if case == "missing grid":
+        products.pop("grid")
+    if case == "wrong grid":
+        products["grid"] = products["grid"].replace("91", "90")
+    failures = ["unverified marine zone"] if case == "flag" else []
+    with closing(open_history(Path(":memory:"))) as db:
+        for i in range(2):
+            save(
+                db,
+                key,
+                t + h + timedelta(minutes=i),
+                cfg,
+                products,
+                [row],
+                failures,
+                [],
+            )
+            if case == "forecast conflict":
+                row = row.model_copy(update={"wave_ft": 2})
+        for i in range(2):
+            save(
+                db,
+                key,
+                t + 2 * h + timedelta(minutes=i),
+                cfg,
+                {"normalized_point_buoy": obs.model_dump_json()},
+                [],
+                [],
+                [],
+            )
+            if case == "observation conflict":
+                obs = obs.model_copy(update={"wave_ft": 1})
+        assert "Insufficient" in accuracy(db)

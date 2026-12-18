@@ -47,3 +47,5 @@ See [the proposed architecture](docs/DESIGN.md) and [project instructions](AGENT
 ## Phase 9 validation
 
 Read-only monitoring also checks the discovered Monterey Bay zone, Point Santa Cruz buoy availability and direct CDIP SC150 model cells. These research locations do not define the rental area. Product diagnostics separate stale or missing evidence from a successful active-alert check. Per-window grid checks do not clear future hazards. Review [source ages, time bounds and outstanding decisions](docs/VALIDATION_REPORT.md) before interpreting the results.
+
+Run `uv run python -m swellbot.archive accuracy --database swellbot.sqlite3` to read historical wave errors without network access. Each issue time and observation time counts once. Conflicting repeats are excluded. Lead groups are half-open 24-hour intervals. Sample counts describe matched forecasts, not independent trials or calibrated safety probabilities.
