@@ -62,3 +62,9 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 
 - PR #19 review PRR_kwDOWWagPs8AAAABfeSmgw on 0249a50aebdbec11d0117e3f04dc3bf15706abed. Reproduced both constraint-stripped copies passing. Require canonical table definitions and non-null relationship keys. Verify real backups stay byte-identical and release blocked.
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
+
+- Phase 21 #25 on 0243089. Require a list of syntactically valid zone codes containing PZZ535 before zone lifecycle processing. Zone warnings remain regional. Synthetic cross-page changes retain overlapping warnings during point outages. Reviews PRR_kwDOWWagPs8AAAABffBqhw (#19 0243089) and PRR_kwDOWWagPs8AAAABffDxJg (#23 034b871) requested no further corrections.
+
+- PR #27 review 6412115484 (PRR_kwDOWWagPs8AAAABfjEeHA) on 9833a982e6604cb8b8e03c9b4debb79c44067f9f. Reproduced 24 cases of malformed zone duplicates suppressing a verified predecessor. Mark the ID ambiguous across pages. Retain independent positive warnings and incomplete coverage for both page orders, including post-noon onset.
+
+- PR #27 follow-up 6412191114 (PRR_kwDOWWagPs8AAAABfjJFig) on df05b95b5e6403d3c5b4971571dab29ad594e0c4. Reproduced 42 failures before the fix. Reserve CAP IDs before validation and restore eligibility only for valid, consistent copies. Covered both page orders, malformed and future issue times, other early rejections, multi-reference ambiguity and identical valid controls. 284 offline tests and both Ruff checks passed.

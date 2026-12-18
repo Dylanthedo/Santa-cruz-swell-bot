@@ -1,6 +1,7 @@
 """Point-filtered active alerts supply positive evidence only."""
 
 import json
+import re
 from datetime import datetime
 
 from .models import MarineForecast
@@ -86,6 +87,29 @@ def alert_pages(
         for feature in data["features"]:
             try:
                 p = feature["properties"]
+                key = p.get("id")
+                usable_id = isinstance(key, str) and bool(key)
+                if usable_id:
+                    # Reserve before validation. A rejection leaves this ID
+                    # ineligible on every page, even if another copy passes.
+                    if identities.get(key, p) != p:
+                        usable_id = False
+                        incomplete = True
+                    identities[key] = None
+                if product.startswith("zone_alerts"):
+                    geocode = p.get("geocode")
+                    zones = geocode.get("UGC") if isinstance(geocode, dict) else None
+                    if (
+                        not isinstance(zones, list)
+                        or "PZZ535" not in zones
+                        or not all(
+                            isinstance(zone, str)
+                            and re.fullmatch(r"[A-Z]{2}Z[0-9]{3}", zone)
+                            for zone in zones
+                        )
+                    ):
+                        incomplete = True
+                        continue
                 kind = p["messageType"]
                 sent = instant(p["sent"])
                 if (
@@ -93,11 +117,6 @@ def alert_pages(
                     or sent > retrieved
                     or kind not in {"Alert", "Update", "Cancel"}
                 ):
-                    incomplete = True
-                    continue
-                if product.startswith("zone_alerts") and "PZZ535" not in p.get(
-                    "geocode", {}
-                ).get("UGC", []):
                     incomplete = True
                     continue
                 if kind != "Cancel":
@@ -118,15 +137,12 @@ def alert_pages(
                         hazards=(event,),
                     )
                     if expires > now and end > now:
-                        rows.append((p.get("id"), row))
+                        rows.append((key, row))
                     else:
                         incomplete = True
                         continue
-                key = p.get("id")
-                if isinstance(key, str) and key:
-                    if identities.setdefault(key, p) != p:
-                        identities[key] = None
-                        incomplete = True
+                if usable_id:
+                    identities[key] = p
                 if kind in {"Cancel", "Update"}:
                     operations.append((p, sent))
             except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
