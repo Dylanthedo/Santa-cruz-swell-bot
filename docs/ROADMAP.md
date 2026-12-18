@@ -42,7 +42,7 @@ Summarize seven local dates without obscuring uncertainty.
 - **Requirements and acceptance** — Generate offline text for both local windows with worst measurements, units, times, sources, reasons and limitations. Identify historical output clearly.
 - **Regression tests** — Missing values, late breaches, timezone conversion, empty history and no safety guarantees.
 - **Owner decisions** — Review language and preferred report detail.
-- **Status** — [Issue #6](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/6) · Planned.
+- **Status** — [Issue #6](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/6) · Draft on phase-13-reports, based on PR #14.
 
 ## Phase 14 · Local mobile dashboard
 
