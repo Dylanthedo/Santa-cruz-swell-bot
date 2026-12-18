@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -112,4 +113,14 @@ def test_grid_warning_survives_other_failures(tmp_path: Path) -> None:
         rows = run_once(db, CFG, POINT, client, lambda: NOW)
         assert rows[0].status == "BLOCKED"
         assert "Small Craft Advisory" in rows[0].reasons
+        assert (
+            "regional grid warnings with unverified applicability"
+            in rows[0].diagnostics
+        )
+        assert rows[0].grid_hazard_check == "grid hazard coverage incomplete"
+        regional = json.loads(db.execute("SELECT records FROM runs").fetchone()[0])[0]
+        assert (
+            regional["location"] is None
+            and regional["product"] == "regional grid hazards"
+        )
         assert rows[2].status == "UNKNOWN"

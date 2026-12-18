@@ -52,6 +52,13 @@ def inspect_window(
         b = min(end, row.valid_until.astimezone(UTC))
         if a >= b:
             continue
+        if row.product == "regional grid hazards" and row.location is None:
+            # Retain positive evidence only, without claiming point coverage.
+            issues.add("grid identity unverified")
+            for event in row.hazards or ():
+                hazards.add(event)
+                record(a, b, event, [row.product])
+            continue
         if location is not None and row.location != location:
             issues.add("location mismatch")
             continue
