@@ -57,3 +57,15 @@ Generate the local dashboard with `uv run python -m swellbot.archive dashboard -
 Run `uv run python -m swellbot.archive simulate --database swellbot.sqlite3` to inspect local Telegram-style previews. Each invocation reads the newest run per location. Only new transitions younger than one polling interval and before the window starts are shown. Re-reading can display the same preview. Nothing is transmitted, acknowledged or marked delivered. With the live gate intact, an empty preview is expected.
 
 See the [roadmap](docs/ROADMAP.md), [geographic evidence](docs/GEOGRAPHY.md), [recovery drills](docs/RECOVERY.md) and [offline preflight](docs/PREFLIGHT.md). Release remains blocked.
+
+### Recurring gaps in local history
+
+Run the following command with an exact stored location key and inclusive Pacific target dates. The report reads the SQLite archive without fetching data or changing decisions.
+
+```sh
+uv run python -m swellbot.archive gaps --database swellbot.sqlite3 --location "<stored location key>" --first YYYY-MM-DD --last YYYY-MM-DD
+```
+
+Each row groups one Pacific fishing window (06–12 or 06–15) by target calendar date minus poll calendar date in Pacific time. The denominator is all stored assessments in that group. Repeated polls count separately, so compare the unique target date count too. Polls after a window starts appear under elapsed. Legacy rows with absent or null interval evidence appear separately as unassessable. An explicit empty list means no recorded intervals.
+
+Each poll counts at most once per field and finding, even when several intervals overlap. Stale and future evidence share an archive label. Unattributed stale data stays unspecified. Zero-count field categories are omitted. BLOCKED counts stored hazard decisions even when gaps coexist. Unresolved hazards count recorded hazard gaps, incomplete grid coverage or explicit hazard coverage and source failures. These counts can overlap. An absence of recorded gaps cannot establish clearance or boating safety.
