@@ -89,3 +89,97 @@ def test_backup_constraints(
     )
     assert path.read_bytes() == before
     assert "RELEASE BLOCKED" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "healthy",
+        "legacy",
+        "offset",
+        "crossed",
+        "empty location",
+        "window",
+        "status",
+        "unknown",
+        "reversed",
+        "naive",
+        "naive run",
+        "start",
+        "end",
+        "malformed",
+        "missing",
+        "duplicate",
+        "numeric",
+        "nested",
+    ],
+)
+def test_older_assessment_integrity(
+    tmp_path: Path, case: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+    from datetime import timedelta, timezone
+
+    config = Path(__file__).parents[1] / "config.example.yaml"
+    cfg = Settings.load(config)
+    now = datetime(2026, 1, 1, 13, tzinfo=UTC)
+    path = tmp_path / "private.db"
+    with closing(open_history(path)) as db:
+        for i, place in enumerate(("PRIVATE_MARKER", "second")):
+            at = now + timedelta(hours=i)
+            save(db, place, at, cfg, {}, [], [], evaluate([], at, cfg))
+        row, start, end, raw = db.execute(
+            "SELECT rowid,start,end,details FROM results WHERE run_id=1 ORDER BY rowid LIMIT 1"
+        ).fetchone()
+        details = json.loads(raw)
+        if case == "legacy":
+            del details["evidence"]
+        if case == "offset":
+            details["start"] = (
+                datetime.fromisoformat(start)
+                .astimezone(timezone(timedelta(hours=-8)))
+                .isoformat()
+            )
+        if case == "reversed":
+            start, end = end, start
+            details.update(start=start, end=end)
+        if case == "naive":
+            start = datetime.fromisoformat(start).replace(tzinfo=None).isoformat()
+        if case == "naive run":
+            db.execute("UPDATE runs SET at='2026-01-01T13:00:00' WHERE id=1")
+        if case in {"start", "end"}:
+            details[case] = (
+                datetime.fromisoformat(details[case]) + timedelta(minutes=1)
+            ).isoformat()
+        if case == "numeric":
+            details["start"] = datetime.fromisoformat(start).timestamp()
+        if case == "window":
+            details["window"] = "PRIVATE_MARKER"
+        if case == "crossed":
+            db.execute("UPDATE results SET location='second' WHERE rowid=?", (row,))
+        if case == "empty location":
+            db.execute("UPDATE runs SET location='' WHERE id=1")
+            db.execute("UPDATE results SET location='' WHERE run_id=1")
+        if case in {"status", "unknown"}:
+            db.execute(
+                "UPDATE results SET status=? WHERE rowid=?",
+                ("BLOCKED" if case == "status" else "PRIVATE_MARKER", row),
+            )
+        payload = {
+            "duplicate": '{"status":"PRIVATE_MARKER",' + json.dumps(details)[1:],
+            "malformed": "PRIVATE_MARKER",
+            "missing": None,
+            "nested": "[" * 20000 + "PRIVATE_MARKER",
+        }.get(case, json.dumps(details))
+        db.execute(
+            "UPDATE results SET start=?,end=?,details=? WHERE rowid=?",
+            (start, end, payload, row),
+        )
+        db.commit()
+    before = path.read_bytes()
+    expected = 1 if case in {"healthy", "legacy", "offset"} else 2
+    assert main(["--config", str(config), "--database", str(path)]) == expected
+    output = capsys.readouterr()
+    assert "RELEASE BLOCKED" in output.out
+    assert "PRIVATE_MARKER" not in output.out + output.err
+    assert path.read_bytes() == before
