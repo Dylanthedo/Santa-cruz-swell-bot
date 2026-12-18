@@ -32,7 +32,7 @@ Explain coverage separately for the two windows.
 - **Requirements and acceptance** — Report gaps, conflicts, stale inputs and known warnings per window, keeping snapshot checks distinct from forecast coverage. Preserve BLOCKED precedence.
 - **Regression tests** — Partial intervals, gaps, stale records, conflicts and simultaneous outage and warning.
 - **Owner decisions** — Confirm regional event catalog, freshness limits and evidence required for future coverage.
-- **Status** — [Issue #5](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/5) · Planned.
+- **Status** — [Issue #5](https://github.com/Dylanthedo/Santa-cruz-swell-bot/issues/5) · Draft on phase-12-uncertainty, based on PR #13.
 
 ## Phase 13 · Human-readable fishing reports
 

@@ -3,8 +3,17 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+from pydantic import AwareDatetime, BaseModel
+
 from .config import Limits, Settings
 from .models import MarineForecast
+
+
+class EvidenceInterval(BaseModel):
+    start: AwareDatetime
+    end: AwareDatetime
+    finding: str
+    sources: tuple[str, ...] = ()
 
 
 def inspect_window(
@@ -14,6 +23,7 @@ def inspect_window(
     now: datetime,
     settings: Settings,
     location: str | None = None,
+    details: list[EvidenceInterval] | None = None,
 ) -> tuple[dict[str, MarineForecast], set[str], set[str]]:
     if any(t.tzinfo is None for t in (start, end, now)):
         raise ValueError("Aware times required")
@@ -25,6 +35,17 @@ def inspect_window(
     worst = {}
     if start < now:
         issues.add("window already started")
+
+    def record(
+        a: datetime, b: datetime, reason: str, origins: Sequence[str] = ()
+    ) -> None:
+        if details is not None:
+            details.append(
+                EvidenceInterval(
+                    start=a, end=b, finding=reason, sources=tuple(sorted(set(origins)))
+                )
+            )
+
     spans = []
     for row in rows:
         a = max(start, row.valid_from.astimezone(UTC))
@@ -38,6 +59,8 @@ def inspect_window(
             issues.add("context only model")
             continue
         hazards.update(row.hazards or ())
+        for event in row.hazards or ():
+            record(a, b, event, [row.source])
         age = settings.max_age_minutes
         stamp = row.issued_at
         if row.source.startswith("NWS grid"):
@@ -49,6 +72,12 @@ def inspect_window(
             UTC
         ) > timedelta(minutes=age):
             issues.add("stale or future evidence")
+            record(
+                a,
+                b,
+                "stale or future " + (row.native_field or row.product or "evidence"),
+                [row.source],
+            )
         spans.append((a, b, row))
     cuts = sorted({start, end} | {t for a, b, _ in spans for t in (a, b)})
     for a, b in zip(cuts, cuts[1:], strict=False):
@@ -61,9 +90,11 @@ def inspect_window(
             ]
             if not values:
                 issues.add("missing " + field)
+                record(a, b, "missing " + field)
                 continue
             if len({value for value, _ in values}) > 1:
                 issues.add("conflicting " + field)
+                record(a, b, "conflicting " + field, [r.source for _, r in values])
             if field == "hazards":
                 continue
             for value, row in values:

@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, BaseModel
 
 from .config import Settings
 from .models import MarineForecast, Status
-from .quality import inspect_window
+from .quality import EvidenceInterval, inspect_window
 
 
 class Result(BaseModel):
@@ -17,6 +17,7 @@ class Result(BaseModel):
     status: Status
     reasons: tuple[str, ...]
     grid_hazard_check: str | None = None
+    evidence: tuple[EvidenceInterval, ...] = ()
     diagnostics: tuple[str, ...] = ()
     worst: dict[str, MarineForecast]
 
@@ -47,11 +48,12 @@ def evaluate(
             issues = set(failures)
             worst = {}
             hazards = set()
+            details: list[EvidenceInterval] = []
             if left or right:
                 issues.add("ambiguous or nonexistent local boundary")
             if start < end:
                 worst, missing, hazards = inspect_window(
-                    rows, start, end, now, cfg, location
+                    rows, start, end, now, cfg, location, details
                 )
                 issues.update(missing)
             else:
@@ -77,6 +79,7 @@ def evaluate(
                     status=status,
                     reasons=tuple(sorted(issues | hazards | breaches)),
                     worst=worst,
+                    evidence=tuple(details),
                 )
             )
     return results
