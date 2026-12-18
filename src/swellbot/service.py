@@ -85,6 +85,8 @@ def run_once(
     zone = None
     cell = None
     try:
+        if any(f.startswith("point geometry") for f in failed):
+            raise ValueError
         zone_url = json.loads(products["point"])["properties"]["forecastZone"]
         if zone_url.startswith("https://api.weather.gov/zones/forecast/"):
             zone = zone_url.removeprefix("https://api.weather.gov/zones/forecast/")
