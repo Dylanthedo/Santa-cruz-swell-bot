@@ -16,6 +16,7 @@ class Result(BaseModel):
     end: AwareDatetime
     status: Status
     reasons: tuple[str, ...]
+    area_date_check: str | None = None
     grid_hazard_check: str | None = None
     evidence: tuple[EvidenceInterval, ...] = ()
     diagnostics: tuple[str, ...] = ()
