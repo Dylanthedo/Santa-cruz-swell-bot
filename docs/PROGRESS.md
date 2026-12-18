@@ -44,3 +44,10 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - Phase 13 · Issue #6 · Render the latest archived run offline with local times, source intervals, missing evidence and explicit limits.
 
 - Phase 14 · Issue #7 · Export responsive offline snapshots with escaped evidence, visible status labels, restrictive content policy and no overwrite.
+
+## Stacked development reviews
+
+- PR #12 PRR_kwDOWWagPs8AAAABfeKmkA on bc6c1ee. Point identity corrected in fdbb528.
+- PR #13 PRR_kwDOWWagPs8AAAABfeJ_NQ on 25762d2. Benchmark exclusions corrected in 3c980a0.
+- PR #14 PRR_kwDOWWagPs8AAAABfeMM9w on aef2889 and PR #15 PRR_kwDOWWagPs8AAAABfeMQaw on 9d51447 found no additional scoped defect.
+- PR #16 PRR_kwDOWWagPs8AAAABfeMVew on 9bd437a. Enforce the ignored private export suffix in the CLI. See the commit introducing this entry.
