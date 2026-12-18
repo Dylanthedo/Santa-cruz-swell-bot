@@ -56,6 +56,7 @@ def run_once(
     diagnostics = []
     for scope in ("alerts", "zone_alerts"):
         pages = []
+        fresh_pages: set[str] = set()
         for name, raw in products.items():
             if name.split(":")[0] != scope:
                 continue
@@ -67,13 +68,17 @@ def run_once(
                     raise ValueError
                 pages.append((raw, received[name], name))
                 updated = instant(page["updated"])
-                if updated > received[name] or now - updated > timedelta(
+                if not updated <= received[name] <= now or now - updated > timedelta(
                     minutes=cfg.alert_snapshot_minutes
                 ):
                     failed.append(name + " stale snapshot")
+                else:
+                    fresh_pages.add(name)
             except errors:
                 failed.append(name + " incomplete snapshot")
-        warnings, incomplete = alert_pages(pages, point.key, now)
+        warnings, incomplete = alert_pages(
+            pages, point.key, now, fresh_pages=fresh_pages
+        )
         rows.extend(warnings)
         if incomplete:
             failed.append(scope + " incomplete lifecycle")

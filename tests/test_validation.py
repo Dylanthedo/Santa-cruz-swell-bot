@@ -739,3 +739,120 @@ def test_rejected_predecessor_copy_invalidates_entire_reference_set(
     )
     assert incomplete
     assert {row.hazards for row in rows} == {("Gale Warning",), ("Storm Warning",)}
+
+
+@pytest.mark.parametrize("zone", [False, True])
+@pytest.mark.parametrize("kind", ["Cancel", "Update"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("hour", [2, 8])
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "stale",
+        "future",
+        "missing",
+        "invalid",
+        "fresh",
+        "boundary",
+        "duplicate",
+        "rollback",
+        "rollback_old",
+    ],
+)
+def test_page_freshness_controls_replacement(
+    zone: bool, kind: str, reverse: bool, hour: int, stamp: str
+) -> None:
+    scope = "zone_alerts" if zone else "alerts"
+    query = "zone=PZZ535" if zone else "point=" + POINT.key
+    original = ALERT | {
+        "geocode": {"UGC": ["PZZ535"]},
+        "effective": (NOW + hour * H).isoformat(),
+        "expires": (NOW + (hour + 1) * H).isoformat(),
+    }
+    change = (
+        original
+        | replacement({"identifier": "initial"}, kind=kind)
+        | {
+            "event": "Storm Warning",
+            "effective": original["effective"],
+            "expires": original["expires"],
+        }
+    )
+    first = json.loads(
+        page(original, change) if stamp == "duplicate" else page(original)
+    )
+    second = json.loads(page(change))
+    boundary = NOW - timedelta(minutes=CFG.alert_snapshot_minutes)
+    if stamp == "missing":
+        del second["updated"]
+    elif stamp == "invalid":
+        second["updated"] = "invalid"
+    else:
+        second["updated"] = {
+            "future": NOW + H,
+            "stale": boundary - timedelta(seconds=1),
+            "boundary": boundary,
+            "duplicate": NOW + H,
+            "rollback": NOW + H,
+        }.get(stamp, NOW).isoformat()
+    if reverse:
+        first, second = second, first
+    first["pagination"] = {"next": f"{NWS}/alerts/active?{query}&cursor=2"}
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {
+                        "forecastZone": NWS + "/zones/forecast/PZZ535",
+                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                    },
+                },
+            )
+        if (
+            request.url.path == "/alerts/active"
+            and ("zone" if zone else "point") in request.url.params
+        ):
+            return httpx.Response(
+                200, json=second if "cursor" in request.url.params else first
+            )
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        # Initial clock, three successful responses, then evaluation.
+        receipts = [NOW, NOW]
+        if stamp.startswith("rollback"):
+            receipts[0 if reverse else 1] = NOW + H
+        ticks = iter(
+            [NOW, *([NOW] if zone else []), *receipts, *([] if zone else [NOW]), NOW]
+        )
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: next(ticks))
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        valid = stamp in {"fresh", "boundary"}
+        assert ("Gale Warning" in records) == (not valid)
+        assert ("Storm Warning" in records) == (kind == "Update")
+        assert ("alerts" if zone else "zone_alerts") in json.loads(failures)
+        if not valid:
+            name = scope if reverse else scope + ":1"
+            suffix = (
+                " incomplete snapshot"
+                if stamp in {"missing", "invalid"}
+                else " stale snapshot"
+            )
+            assert name + suffix in json.loads(failures)
+            assert scope + " checked, no known active hazard" not in late.diagnostics
+            assert "Gale Warning" in late.reasons
+        blocked = not valid or kind == "Update"
+        assert early.status == (
+            Status.BLOCKED if blocked and hour == 2 else Status.UNKNOWN
+        )
+        assert late.status == (Status.BLOCKED if blocked else Status.UNKNOWN)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)

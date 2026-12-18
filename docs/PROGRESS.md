@@ -68,3 +68,9 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - PR #27 review 6412115484 (PRR_kwDOWWagPs8AAAABfjEeHA) on 9833a982e6604cb8b8e03c9b4debb79c44067f9f. Reproduced 24 cases of malformed zone duplicates suppressing a verified predecessor. Mark the ID ambiguous across pages. Retain independent positive warnings and incomplete coverage for both page orders, including post-noon onset.
 
 - PR #27 follow-up 6412191114 (PRR_kwDOWWagPs8AAAABfjJFig) on df05b95b5e6403d3c5b4971571dab29ad594e0c4. Reproduced 42 failures before the fix. Reserve CAP IDs before validation and restore eligibility only for valid, consistent copies. Covered both page orders, malformed and future issue times, other early rejections, multi-reference ambiguity and identical valid controls. 284 offline tests and both Ruff checks passed.
+
+- No further correction requested on PR #24 33b1925 PRR_kwDOWWagPs8AAAABfjGTmQ, #27 cdb6417 PRR_kwDOWWagPs8AAAABfjMjng or #28 bcac2d8 PRR_kwDOWWagPs8AAAABfjGWkA.
+
+- #29 · Phase 23 · Preserve warnings across unreliable CAP snapshots on cdb6417. Only fresh pages can authorize lifecycle changes. Retain positive warnings and duplicate conflicts on rejected pages. Existing age limits apply, including the exact boundary. Reproduced 80 failures before correction. 396 offline tests and both Ruff checks passed.
+
+- PR #31 PRR_kwDOWWagPs8AAAABfkC8vw on c50d303c3f395a6aaaf2f9c2d188f6871ddcb497. Reproduced 32 clock rollback failures. Require update ≤ receipt ≤ assessment even for old publication times. 428 offline tests and both Ruff checks passed.
