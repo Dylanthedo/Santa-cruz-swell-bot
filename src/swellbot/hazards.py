@@ -71,7 +71,11 @@ def _reference_ids(
 
 
 def alert_pages(
-    pages: list[tuple[str, datetime, str]], location: str | None, now: datetime
+    pages: list[tuple[str, datetime, str]],
+    location: str | None,
+    now: datetime,
+    *,
+    fresh_pages: set[str] | None = None,
 ) -> tuple[list[MarineForecast], bool]:
     """Resolve explicit CAP references within a geographic query across pages."""
     incomplete = False
@@ -79,6 +83,9 @@ def alert_pages(
     identities: dict[str, dict | None] = {}
     operations: list[tuple[dict, datetime]] = []
     for raw, retrieved, product in pages:
+        fresh = fresh_pages is None or product in fresh_pages
+        if not fresh:
+            incomplete = True
         data = json.loads(raw)
         if data["type"] != "FeatureCollection" or not isinstance(
             data["features"], list
@@ -141,6 +148,10 @@ def alert_pages(
                     else:
                         incomplete = True
                         continue
+                # Unreliable pages can add warnings and invalidate duplicate IDs,
+                # but cannot authorize replacement or serve as predecessors.
+                if not fresh:
+                    continue
                 if usable_id:
                     identities[key] = p
                 if kind in {"Cancel", "Update"}:
