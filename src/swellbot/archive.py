@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from .dashboard import write_snapshot
 from .report import latest
 from .verification import accuracy
 
@@ -15,12 +16,20 @@ def readonly(path: Path) -> sqlite3.Connection:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["accuracy", "report"])
+    parser.add_argument("command", choices=["accuracy", "report", "dashboard"])
     parser.add_argument("--database", type=Path, default=Path("swellbot.sqlite3"))
+    parser.add_argument("--output", type=Path, default=Path("swellbot.local.html"))
     args = parser.parse_args()
+    if args.command == "dashboard" and not args.output.name.endswith(".local.html"):
+        parser.error("Private dashboard files must end in .local.html")
     try:
         with closing(readonly(args.database)) as db:
+            if args.command == "dashboard":
+                write_snapshot(latest(db), args.output)
+                return
             print(accuracy(db) if args.command == "accuracy" else latest(db).text())
+    except FileExistsError:
+        parser.error("Output exists. Select a new --output path.")
     except (sqlite3.Error, ValueError, KeyError, TypeError, OSError):
         parser.error("Unable to read compatible local history")
 

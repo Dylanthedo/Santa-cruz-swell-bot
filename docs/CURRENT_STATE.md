@@ -9,3 +9,5 @@ Read docs/ROADMAP.md for dependencies and owner decisions. Only tested topic pus
 Phase 12 · Hazard coverage and uncertainty on phase-12-uncertainty.
 
 Phase 13 · Human-readable fishing reports on phase-13-reports.
+
+Phase 14 · Local mobile dashboard on phase-14-dashboard.
