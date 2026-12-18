@@ -111,6 +111,10 @@ def test_backup_constraints(
         "missing",
         "duplicate",
         "numeric",
+        "NaN",
+        "Infinity",
+        "-Infinity",
+        "extension",
         "nested",
     ],
 )
@@ -165,6 +169,12 @@ def test_older_assessment_integrity(
                 "UPDATE results SET status=? WHERE rowid=?",
                 ("BLOCKED" if case == "status" else "PRIVATE_MARKER", row),
             )
+        if case in {"NaN", "Infinity", "-Infinity"}:
+            details["PRIVATE_MARKER"] = {"nested": [float(case)]}
+        if case == "extension":
+            details["PRIVATE_MARKER"] = {
+                "nested": [1.5, "NaN", "Infinity", "-Infinity"]
+            }
         payload = {
             "duplicate": '{"status":"PRIVATE_MARKER",' + json.dumps(details)[1:],
             "malformed": "PRIVATE_MARKER",
@@ -177,9 +187,10 @@ def test_older_assessment_integrity(
         )
         db.commit()
     before = path.read_bytes()
-    expected = 1 if case in {"healthy", "legacy", "offset"} else 2
+    expected = 1 if case in {"healthy", "legacy", "offset", "extension"} else 2
     assert main(["--config", str(config), "--database", str(path)]) == expected
     output = capsys.readouterr()
     assert "RELEASE BLOCKED" in output.out
+    assert len(output.out + output.err) < 512
     assert "PRIVATE_MARKER" not in output.out + output.err
     assert path.read_bytes() == before

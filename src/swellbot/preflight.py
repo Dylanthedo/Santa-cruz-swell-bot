@@ -6,6 +6,7 @@ import sqlite3
 from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
+from typing import Never
 
 import yaml
 
@@ -15,6 +16,10 @@ from .evaluate import Result
 from .history import open_history
 from .normalize import instant
 from .report import latest
+
+
+def _reject_constant(_literal: str) -> Never:
+    raise ValueError("Invalid JSON number")
 
 
 def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -41,7 +46,9 @@ def _check_assessments(db: sqlite3.Connection) -> None:
             raise ValueError("Invalid assessment key")
         instant(stamp)
         left, right = instant(start), instant(end)
-        details = json.loads(raw, object_pairs_hook=_unique_fields)
+        details = json.loads(
+            raw, object_pairs_hook=_unique_fields, parse_constant=_reject_constant
+        )
         if (
             not isinstance(details, dict)
             or left >= right
