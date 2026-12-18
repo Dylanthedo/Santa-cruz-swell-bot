@@ -87,6 +87,15 @@ def alert_pages(
         for feature in data["features"]:
             try:
                 p = feature["properties"]
+                key = p.get("id")
+                usable_id = isinstance(key, str) and bool(key)
+                if usable_id:
+                    # Reserve before validation. A rejection leaves this ID
+                    # ineligible on every page, even if another copy passes.
+                    if identities.get(key, p) != p:
+                        usable_id = False
+                        incomplete = True
+                    identities[key] = None
                 if product.startswith("zone_alerts"):
                     geocode = p.get("geocode")
                     zones = geocode.get("UGC") if isinstance(geocode, dict) else None
@@ -99,11 +108,6 @@ def alert_pages(
                             for zone in zones
                         )
                     ):
-                        # A conflicting copy on any page invalidates lifecycle
-                        # effects for this ID, but never removes positive rows.
-                        key = p.get("id")
-                        if isinstance(key, str) and key:
-                            identities[key] = None
                         incomplete = True
                         continue
                 kind = p["messageType"]
@@ -133,15 +137,12 @@ def alert_pages(
                         hazards=(event,),
                     )
                     if expires > now and end > now:
-                        rows.append((p.get("id"), row))
+                        rows.append((key, row))
                     else:
                         incomplete = True
                         continue
-                key = p.get("id")
-                if isinstance(key, str) and key:
-                    if identities.setdefault(key, p) != p:
-                        identities[key] = None
-                        incomplete = True
+                if usable_id:
+                    identities[key] = p
                 if kind in {"Cancel", "Update"}:
                     operations.append((p, sent))
             except (AttributeError, TypeError, ValueError, KeyError, OverflowError):

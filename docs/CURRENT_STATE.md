@@ -1,6 +1,6 @@
 # SwellBot checkpoint
 
-Phase 21 · #25 on codex/phase-21-zone-scope. PR #27 review 6412115484 addressed, pending re-review. Malformed zone copies invalidate same-ID lifecycle effects across pages without discarding positive warnings. PR #24 and #28 are independent drafts. Next independent task is #22.
+Phase 21 · #25 on codex/phase-21-zone-scope. PR #27 reviews 6412115484 and 6412191114 addressed, pending re-review. Any rejected or conflicting CAP copy prevents that ID from replacing warnings or serving as a predecessor. Valid positive evidence remains visible. PR #24 and #28 are independent drafts. Next independent task is #22.
 
 Independent topics use Phase 17 PR #19 at 0243089. Phase 18 is PR #23 at 034b871. Phase 19 is PR #24. Phase 20 (#22) tracks recurring gaps. No merge or release authorized.
 

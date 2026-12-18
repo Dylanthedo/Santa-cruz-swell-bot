@@ -620,9 +620,20 @@ def test_zone_lifecycle_scope(kind: str, hour: int, scope: dict, valid: bool) ->
 @pytest.mark.parametrize("kind", ["Cancel", "Update"])
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("hour", [2, 8])
-@pytest.mark.parametrize("bad_scope", [{"UGC": "XPZZ535"}, {}, None])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"geocode": {"UGC": "XPZZ535"}},
+        {"geocode": {}},
+        {"geocode": None},
+        {"sent": "invalid"},
+        {"sent": (NOW + H).isoformat()},
+        {"status": "Test"},
+        {"messageType": "Unknown"},
+    ],
+)
 def test_ambiguous_zone_operation_retains_warning(
-    kind: str, reverse: bool, hour: int, bad_scope: dict | None
+    kind: str, reverse: bool, hour: int, invalid: dict
 ) -> None:
     scope = {"UGC": ["PZZ535"]}
     original = ALERT | {
@@ -634,7 +645,7 @@ def test_ambiguous_zone_operation_retains_warning(
         "geocode": scope,
         "event": "Storm Warning",
     }
-    copies = [change, change | {"geocode": bad_scope}]
+    copies = [change, change | invalid]
     if reverse:
         copies.reverse()
     rows, incomplete = alert_pages(
@@ -656,3 +667,75 @@ def test_ambiguous_zone_operation_retains_warning(
     assert early.status == (
         Status.BLOCKED if hour == 2 or kind == "Update" else Status.UNKNOWN
     )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"event": "Unknown"},
+        {"expires": "bad"},
+        {"expires": NOW.isoformat()},
+        {"effective": None},
+        {"ends": (NOW - H).isoformat()},
+    ],
+)
+def test_rejected_update_copy_cannot_retire_warning(
+    reverse: bool, invalid: dict
+) -> None:
+    update = replacement({"identifier": "initial"}, kind="Update") | {
+        "event": "Storm Warning"
+    }
+    copies = [update, update | invalid]
+    if reverse:
+        copies.reverse()
+    rows, incomplete = alert_pages(
+        [(page(ALERT, copies[0]), NOW, "alerts"), (page(copies[1]), NOW, "alerts:1")],
+        POINT.key,
+        NOW,
+    )
+    assert incomplete
+    assert {row.hazards for row in rows} == {("Gale Warning",), ("Storm Warning",)}
+
+
+@pytest.mark.parametrize("kind", ["Cancel", "Update"])
+def test_identical_valid_zone_duplicates_can_replace(kind: str) -> None:
+    zone = {"geocode": {"UGC": ["PZZ535"]}}
+    change = (
+        replacement({"identifier": "initial"}, kind=kind)
+        | zone
+        | {"event": "Storm Warning"}
+    )
+    rows, incomplete = alert_pages(
+        [
+            (page(ALERT | zone, change), NOW, "zone_alerts"),
+            (page(change), NOW, "zone_alerts:1"),
+        ],
+        POINT.key,
+        NOW,
+    )
+    assert not incomplete
+    assert {row.hazards for row in rows} == (
+        {("Storm Warning",)} if kind == "Update" else set()
+    )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_rejected_predecessor_copy_invalidates_entire_reference_set(
+    reverse: bool,
+) -> None:
+    second = ALERT | {"id": "second", "event": "Storm Warning"}
+    copies = [second, second | {"sent": "invalid"}]
+    if reverse:
+        copies.reverse()
+    cancel = replacement({"identifier": "initial"}, {"identifier": "second"})
+    rows, incomplete = alert_pages(
+        [
+            (page(ALERT, copies[0], cancel), NOW, "alerts"),
+            (page(copies[1]), NOW, "alerts:1"),
+        ],
+        POINT.key,
+        NOW,
+    )
+    assert incomplete
+    assert {row.hazards for row in rows} == {("Gale Warning",), ("Storm Warning",)}
