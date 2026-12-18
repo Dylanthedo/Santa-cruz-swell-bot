@@ -2,17 +2,39 @@
 
 import re
 from datetime import UTC, datetime
+from typing import Literal
 
-from .models import MarineForecast
+from pydantic import AwareDatetime, BaseModel, Field
+
+from .models import Measurement
 from .normalize import instant
 
 MOP = "https://thredds.cdip.ucsd.edu/thredds/dodsC/cdip/model/MOP_alongshore/SC150_forecast.nc"
 COLUMNS = "waveTime,waveTimeBounds,waveFlagPrimary,waveHs,waveTp,waveDp,metaLatitude,metaLongitude,metaWaterDepth"
 
 
+class ModelContext(BaseModel):
+    source: Literal["CDIP"] = "CDIP"
+    location: Literal["SC150"] = "SC150"
+    product: Literal["MOP forecast"] = "MOP forecast"
+    pairing: Literal["unverified context only"] = "unverified context only"
+    metadata_created_at: AwareDatetime
+    metadata_retrieved_at: AwareDatetime | None
+    retrieved_at: AwareDatetime
+    valid_from: AwareDatetime
+    valid_until: AwareDatetime
+    wave_ft: Measurement
+    peak_period_s: Measurement = Field(gt=0)
+    peak_direction_deg: Measurement = Field(le=360)
+
+
 def samples(
-    metadata: str, ascii_data: str, retrieved: datetime
-) -> list[MarineForecast]:
+    metadata: str,
+    ascii_data: str,
+    retrieved: datetime,
+    *,
+    metadata_retrieved: datetime | None = None,
+) -> list[ModelContext]:
     def attribute(key: str) -> str:
         match = re.search(rf'String {key} "([^"]+)";', metadata)
         if not match:
@@ -31,7 +53,11 @@ def samples(
     }.items():
         if not re.search(rf'\b{field} \{{[^}}]*String units "{unit}";', metadata):
             raise ValueError("unsupported MOP units")
-    issued = instant(attribute("date_created"))
+    created = instant(attribute("date_created"))
+    if created > retrieved or (
+        metadata_retrieved is not None and created > metadata_retrieved
+    ):
+        raise ValueError("Metadata creation after retrieval")
 
     def scalar(key: str) -> float:
         match = re.search(rf"^{key}, (.+)$", ascii_data, re.M)
@@ -73,11 +99,9 @@ def samples(
         if int(qc) != 1:
             continue
         records.append(
-            MarineForecast(
-                source="CDIP",
-                location="SC150",
-                product="MOP forecast",
-                issued_at=issued,
+            ModelContext(
+                metadata_created_at=created,
+                metadata_retrieved_at=metadata_retrieved,
                 retrieved_at=retrieved,
                 valid_from=start,
                 valid_until=end,

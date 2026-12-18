@@ -62,3 +62,7 @@ Within each alert query, collect identities across all pages before applying upd
 ### Window evidence intervals
 
 Each stored result includes UTC evidence intervals clipped to the window. Missing and conflicting fields are reported between consecutive evidence boundaries. Stale or future records and explicit warnings retain their source. An outage or incomplete alert snapshot remains a separate run diagnostic. No confidence scores or clearance are inferred from absent data. Older snapshots lack interval details.
+
+## Phase 18 · SC150 provenance
+
+The historical probe above used a publication proxy. New snapshots keep metadata creation, metadata receipt and data receipt separate. Neither the forecast issue time nor common run identity can be established from these responses. Matching names, dimensions, time bounds and nearby receipts do not prove identity. Valid samples are unverified context only, stored outside the decision records. The age check concerns metadata only. Missing components, invalid structures, contradictory coverage or impossible creation times leave raw available evidence and diagnostics without normalized samples. Older archives are unchanged.

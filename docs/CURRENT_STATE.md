@@ -19,3 +19,5 @@ Phase 16 · Reliability and recovery testing on phase-16-recovery.
 Phase 17 · Deployment preparation only on phase-17-preflight.
 
 Phase 17 review correction on PR #19 rejects incompatible SQLite table declarations. No other outstanding review finding at this checkpoint. Next independent issues in priority order are #20 SC150 provenance, #21 benchmark exclusions and #22 recurring gaps. Use parallel topic branches based on the integrated Phase 17 draft. Do not infer operator permission or release readiness.
+
+Phase 18 · #20 implemented on phase-18-mop-provenance from 0243089. SC150 remains unverified context. Independent benchmark exclusions #21 and recurring gaps #22 use the Phase 17 baseline.
