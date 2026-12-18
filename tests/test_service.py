@@ -84,7 +84,10 @@ def test_grid_warning_survives_other_failures(tmp_path: Path) -> None:
         if request.url.path.startswith("/points/"):
             return httpx.Response(
                 200,
-                json={"properties": {"forecastGridData": NWS + "/gridpoints/TEST/1,1"}},
+                json={
+                    "geometry": {"type": "Point", "coordinates": [0, 0]},
+                    "properties": {"forecastGridData": NWS + "/gridpoints/TEST/1,1"},
+                },
             )
         if request.url.path.startswith("/gridpoints/"):
             data = {
