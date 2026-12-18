@@ -96,3 +96,42 @@ def test_archived_report(tmp_path: Path) -> None:
             "test source" in report.text() and "Visibility unavailable" in report.text()
         )
         assert "outside preference gust_knots" in report.text()
+
+
+def test_simulation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+    from datetime import timedelta
+
+    from swellbot.archive import readonly
+    from swellbot.models import Status
+    from swellbot.notifications import simulate
+
+    monkeypatch.setattr(socket, "socket", None)
+    path = tmp_path / "simulation.db"
+    row = evaluate([], NOW, CFG)[2]
+    minute = timedelta(minutes=1)
+
+    def add(i: int, state: Status) -> None:
+        with closing(open_history(path)) as db:
+            save(
+                db,
+                "test",
+                NOW + i * minute,
+                CFG,
+                {},
+                [],
+                [],
+                [row.model_copy(update={"status": state})],
+            )
+
+    add(0, Status.FAVORABLE)
+    with closing(readonly(path)) as db:
+        assert len(simulate(db, NOW)) == 1
+        assert not simulate(db, NOW + 30 * minute)
+        assert not simulate(db, NOW - minute)
+        add(1, Status.FAVORABLE)
+        assert not simulate(db, NOW + minute)
+        add(2, Status.BLOCKED)
+        (preview,) = simulate(db, NOW + 2 * minute)
+        assert "BLOCKED" in preview and "SIMULATION ONLY" in preview
+        assert db.total_changes == 0

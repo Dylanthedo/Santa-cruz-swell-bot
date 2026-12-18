@@ -51,3 +51,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - PR #13 PRR_kwDOWWagPs8AAAABfeJ_NQ on 25762d2. Benchmark exclusions corrected in 3c980a0.
 - PR #14 PRR_kwDOWWagPs8AAAABfeMM9w on aef2889 and PR #15 PRR_kwDOWWagPs8AAAABfeMQaw on 9d51447 found no additional scoped defect.
 - PR #16 PRR_kwDOWWagPs8AAAABfeMVew on 9bd437a. Enforce the ignored private export suffix in the CLI. See the commit introducing this entry.
+
+- Phase 15 · Issue #8 · Simulate only recent unsuperseded transition previews from read-only history with no transport or credential access.
