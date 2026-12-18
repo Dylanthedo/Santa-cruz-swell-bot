@@ -53,6 +53,7 @@ def latest(db: sqlite3.Connection) -> Snapshot:
     ):
         result = Result.model_validate_json(raw)
         lines = list(result.reasons)
+        lines.append(result.area_date_check or "Area target-date check not recorded")
         checks.extend(result.diagnostics)
         if result.grid_hazard_check:
             lines.append(result.grid_hazard_check)

@@ -7,12 +7,13 @@ from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 
 from .config import Settings
 from .evaluate import Result, evaluate
-from .geography import assess_area
+from .geography import area_dates, assess_area
 from .hazards import alert_pages, covers, empty_grid_intervals, grid_alerts
 from .history import open_history, save
 from .mop import samples
@@ -191,11 +192,9 @@ def run_once(
                 )
         except errors:
             failed.append(name)
-    diagnostics.extend(
-        assess_area(
-            cfg.candidate_area, point, now.astimezone(cfg.timezone).date(), zone, cell
-        )
-    )
+    pacific = ZoneInfo("America/Los_Angeles")
+    poll_day = now.astimezone(pacific).date()
+    diagnostics.extend(assess_area(cfg.candidate_area, point, poll_day, zone, cell))
     problems = [
         f"unavailable {name}"
         for name in failed
@@ -206,6 +205,9 @@ def run_once(
     )
     results = evaluate(rows, now, cfg, problems, location=point.key)
     for result in results:
+        result.area_date_check = area_dates(
+            cfg.candidate_area, poll_day, result.start.astimezone(pacific).date()
+        )
         result.diagnostics = (*diagnostics, *failed)
         if any(
             event.valid_from < result.end and event.valid_until > result.start
@@ -247,6 +249,7 @@ def monitor(path: Path, cfg: Settings, point: Point, repeat: bool) -> None:
                     print(
                         result.window,
                         result.status,
+                        result.area_date_check,
                         result.grid_hazard_check,
                         ", ".join(result.reasons),
                         flush=True,

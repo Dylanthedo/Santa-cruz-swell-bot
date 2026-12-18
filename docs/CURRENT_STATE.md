@@ -1,23 +1,9 @@
 # SwellBot checkpoint
 
-Phase 22 · #26 on codex/phase-22-grid-identity. No point attribution without complete matching grid identity. Phase 21 #25 is PR #27 at 9833a98. PR #24 correction 33b1925 awaits re-review. No known unresolved findings. Next independent task #22.
+Phase 26 · Check candidate evidence dates per Pacific window · Issue #35 on codex/phase-26-window-dates from codex/phase-22-grid-identity at bcac2d8. Keep poll and target date limits separate in stored results, CLI, reports and dashboard. Tested inclusive dates over spring DST, future and missing evidence, mismatched geography, legacy results and afternoon warning precedence. Date coverage cannot establish permission.
 
-Independent topics use Phase 17 PR #19 at 0243089. Phase 18 is PR #23 at 034b871. Phase 19 is PR #24. Phase 20 (#22) tracks recurring gaps. No merge or release authorized.
+Phase 25 draft #37 builds on #31. Next #36 on #19. No known outstanding review corrections. Check remote heads before editing.
 
-The Phase 9 baseline is PR #2 at 1367d7c. Review PRR_kwDOWWagPs8AAAABfZ16Iw confirmed the prior corrections without new findings. See docs/PROGRESS.md for the ledger. Roadmap PR #11 and issues #3–10 track the authorized work. Each topic targets its predecessor. Inspect GitHub for current heads and open feedback before editing. Use git log for correction SHAs.
+Phase 9 PR #2 supports the roadmap and Phases 10–17 in drafts #11–19. The Phase 17 baseline is 0243089. Parallel topics include Phase 18 model provenance (#23), Phase 19 benchmark diagnostics (#24), Phase 21 warning identity (#27) and Phase 22 grid validation (#28). See docs/PROGRESS.md for review history.
 
-Phase 10 draft PR #12 adds configurable geographic evidence. Phase 11 adds read-only prospective wave error summaries. No usable operator polygon, verified local benchmark or comprehensive future hazard coverage is assumed. Separate CDIP reads remain unverified. Preserve the live gate, retain hazards through outages and keep delivery offline.
-
-Read docs/ROADMAP.md for dependencies and owner decisions. Only tested topic pushes and draft reviews are authorized. Do not merge, deploy, contact real recipients or spend money.
-
-Phase 12 · Hazard coverage and uncertainty on phase-12-uncertainty.
-
-Phase 13 · Human-readable fishing reports on phase-13-reports.
-
-Phase 14 · Local mobile dashboard on phase-14-dashboard.
-
-Phase 15 · Simulated notification delivery on phase-15-previews.
-
-Phase 16 · Reliability and recovery testing on phase-16-recovery.
-
-Phase 17 · Deployment preparation only on phase-17-preflight.
+Operator boundaries, model-run verification and comprehensive hazard coverage remain unresolved. Keep the experimental live gate, both Pacific windows and offline delivery. No merge or release authorized.

@@ -92,6 +92,21 @@ class CandidateArea(BaseModel):
         return "inside" if winding else "outside"
 
 
+def area_dates(area: CandidateArea | None, poll: date, target: date) -> str:
+    """Describe date coverage only, independently of geometry or permission."""
+    if area is None:
+        return "Area dates unavailable (no candidate area)"
+    if poll < area.observed_on:
+        return "Area dates unverified (future observation at poll)"
+    if poll > area.expires_on:
+        return "Area evidence expired at poll"
+    if target > area.expires_on:
+        return "Area evidence expired for target date"
+    if target < area.observed_on:
+        return "Area evidence unavailable before observation"
+    return "Area dates within range (dates only)"
+
+
 def assess_area(
     area: CandidateArea | None,
     point: Point,

@@ -162,3 +162,111 @@ def test_discovery_history_and_console(
                 and "zone matches" not in details["diagnostics"]
             )
         assert details["status"] == ("BLOCKED" if case == "warning" else "UNKNOWN")
+
+
+@pytest.mark.parametrize("case", ["spanning", "future", "absent", "expired"])
+def test_pacific_window_dates(
+    case: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from contextlib import closing
+    from datetime import UTC, datetime, timedelta
+
+    import httpx
+
+    from swellbot import service
+    from swellbot.archive import readonly
+    from swellbot.config import Settings
+    from swellbot.dashboard import render
+    from swellbot.report import latest
+
+    now = datetime(2026, 3, 7, 13, tzinfo=UTC)
+    first = date(2026, 3, 7)
+    last = date(2026, 3, 8)
+    candidate = area(V).model_copy(
+        update={"observed_on": last if case == "future" else first, "expires_on": last}
+    )
+    if case == "expired":
+        candidate = area(V)
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml").model_copy(
+        update={"candidate_area": None if case == "absent" else candidate}
+    )
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if "point" in request.url.params:
+            event = {
+                "event": "Gale Warning",
+                "status": "Actual",
+                "messageType": "Alert",
+                "sent": now.isoformat(),
+                "effective": (now + timedelta(hours=55)).isoformat(),
+                "expires": (now + timedelta(hours=56)).isoformat(),
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "type": "FeatureCollection",
+                    "updated": now.isoformat(),
+                    "features": [{"properties": event}],
+                },
+            )
+        return httpx.Response(404)
+
+    path = tmp_path / "history.db"
+    client = httpx.Client(transport=httpx.MockTransport(send))
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: client)
+    run = service.run_once
+    monkeypatch.setattr(
+        service, "run_once", lambda *args: run(*args, clock=lambda: now)
+    )
+    service.monitor(path, cfg, point(2, 0.5), False)
+    console = capsys.readouterr().out
+    with closing(readonly(path)) as db:
+        snapshot = latest(db)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+    assert [
+        i for i, (_, status, _) in enumerate(snapshot.windows) if status == "BLOCKED"
+    ] == [5]
+    assert all(status in {"UNKNOWN", "BLOCKED"} for _, status, _ in snapshot.windows)
+    assert len(snapshot.windows) == 14
+    for i, (_, _, lines) in enumerate(snapshot.windows):
+        expected = {
+            "absent": "Area dates unavailable (no candidate area)",
+            "expired": "Area evidence expired at poll",
+            "future": "Area dates unverified (future observation at poll)",
+            "spanning": "Area dates within range (dates only)"
+            if i < 4
+            else "Area evidence expired for target date",
+        }[case]
+        assert expected in lines and expected not in snapshot.diagnostics
+        assert expected in console.splitlines()[i + 1]
+        assert expected in snapshot.text() and expected in render(snapshot)
+    if case == "spanning":
+        assert "candidate area outside" in snapshot.diagnostics
+        assert render(snapshot).count("Area evidence expired for target date") == 10
+
+
+def test_legacy_window_date_check(tmp_path: Path) -> None:
+    import json
+    from contextlib import closing
+    from datetime import UTC, datetime
+
+    from swellbot.config import Settings
+    from swellbot.dashboard import render
+    from swellbot.evaluate import evaluate
+    from swellbot.history import open_history, save
+    from swellbot.report import latest
+
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    now = datetime(2026, 1, 1, 13, tzinfo=UTC)
+    with closing(open_history(tmp_path / "legacy.db")) as db:
+        result = evaluate([], now, cfg)[0]
+        save(db, "synthetic", now, cfg, {}, [], [], [result])
+        raw = json.loads(db.execute("SELECT details FROM results").fetchone()[0])
+        del raw["area_date_check"]
+        db.execute("UPDATE results SET details=?", (json.dumps(raw),))
+        snapshot = latest(db)
+        assert "Area target-date check not recorded" in snapshot.text()
+        assert "Area target-date check not recorded" in render(snapshot)

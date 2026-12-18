@@ -7,3 +7,5 @@ The CLI still requires an explicit point for monitoring. It compares that point 
 Require a returned GeoJSON Point in longitude, latitude order. Compare the two finite numbers at parsed numeric precision with zero tolerance. Supply the exact published precision to the request. If NWS rounds a coordinate, omit the discovered zone and grid and flag the mismatch. Independent point warnings remain applicable.
 
 Review PRR_kwDOWWagPs8AAAABfeKmkA on bc6c1ee5ee686685d7003f1cca7362014e2e027b prompted this check.
+
+The poll and each window start are checked against inclusive Pacific calendar dates. Future observations remain unverified at poll time, even for later windows. Each stored window carries its own date check for console, historical report and dashboard display. Older results without this check say so. Date coverage cannot override a geographic mismatch or establish operator permission.
