@@ -173,7 +173,11 @@ def test_pages_and_timestamps(tmp_path: Path, trusted: bool) -> None:
             return httpx.Response(
                 200,
                 json={
-                    "properties": {"forecastGridData": NWS + "/gridpoints/MTR/91,65"}
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {"forecastGridData": NWS + "/gridpoints/MTR/91,65"},
                 },
             )
         if url.path.startswith("/gridpoints/"):
@@ -274,10 +278,14 @@ def test_live_gate_with_full_measurements(tmp_path: Path, case: str) -> None:
             return httpx.Response(
                 200,
                 json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
                     "properties": {
                         "forecastZone": NWS + "/zones/forecast/PZZ535",
                         "forecastGridData": NWS + "/gridpoints/MTR/91,65",
-                    }
+                    },
                 },
             )
         if url.path.startswith("/gridpoints/"):
