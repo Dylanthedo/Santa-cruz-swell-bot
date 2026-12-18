@@ -13,7 +13,13 @@ def test_discovery_and_isolation(grid: str) -> None:
     def send(request: httpx.Request) -> httpx.Response:
         assert request.url.host != "example.invalid"
         if "/points/" in request.url.path:
-            return httpx.Response(200, json={"properties": {"forecastGridData": grid}})
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {"type": "Point", "coordinates": [0, 0]},
+                    "properties": {"forecastGridData": grid},
+                },
+            )
         if "46042" in request.url.path:
             return httpx.Response(404)
         return httpx.Response(200, text="{}")

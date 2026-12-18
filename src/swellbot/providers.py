@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 
 from .geography import Point as Point
+from .geography import discovery_error
 from .mop import COLUMNS, MOP
 
 NWS = "https://api.weather.gov"
@@ -92,7 +93,12 @@ def collect(
     pages("alerts", "point", point.key)
     if fetch("point", NWS + "/points/" + point.key):
         try:
-            props = json.loads(products["point"])["properties"]
+            discovery = json.loads(products["point"])
+            error = discovery_error(discovery, point)
+            if error:
+                failed.append(error)
+                raise ValueError
+            props = discovery["properties"]
             zone = props.get("forecastZone")
             if zone == NWS + "/zones/forecast/PZZ535":
                 pages("zone_alerts", "zone", "PZZ535")
