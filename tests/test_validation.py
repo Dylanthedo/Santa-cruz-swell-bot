@@ -746,7 +746,18 @@ def test_rejected_predecessor_copy_invalidates_entire_reference_set(
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("hour", [2, 8])
 @pytest.mark.parametrize(
-    "stamp", ["stale", "future", "missing", "invalid", "fresh", "boundary", "duplicate"]
+    "stamp",
+    [
+        "stale",
+        "future",
+        "missing",
+        "invalid",
+        "fresh",
+        "boundary",
+        "duplicate",
+        "rollback",
+        "rollback_old",
+    ],
 )
 def test_page_freshness_controls_replacement(
     zone: bool, kind: str, reverse: bool, hour: int, stamp: str
@@ -782,6 +793,7 @@ def test_page_freshness_controls_replacement(
             "stale": boundary - timedelta(seconds=1),
             "boundary": boundary,
             "duplicate": NOW + H,
+            "rollback": NOW + H,
         }.get(stamp, NOW).isoformat()
     if reverse:
         first, second = second, first
@@ -815,7 +827,14 @@ def test_page_freshness_controls_replacement(
         closing(open_history(Path(":memory:"))) as db,
         httpx.Client(transport=httpx.MockTransport(send)) as client,
     ):
-        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        # Initial clock, three successful responses, then evaluation.
+        receipts = [NOW, NOW]
+        if stamp.startswith("rollback"):
+            receipts[0 if reverse else 1] = NOW + H
+        ticks = iter(
+            [NOW, *([NOW] if zone else []), *receipts, *([] if zone else [NOW]), NOW]
+        )
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: next(ticks))
         failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
         valid = stamp in {"fresh", "boundary"}
         assert ("Gale Warning" in records) == (not valid)

@@ -68,7 +68,7 @@ def run_once(
                     raise ValueError
                 pages.append((raw, received[name], name))
                 updated = instant(page["updated"])
-                if updated > received[name] or now - updated > timedelta(
+                if not updated <= received[name] <= now or now - updated > timedelta(
                     minutes=cfg.alert_snapshot_minutes
                 ):
                     failed.append(name + " stale snapshot")

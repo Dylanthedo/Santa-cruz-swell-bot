@@ -72,3 +72,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - No further correction requested on PR #24 33b1925 PRR_kwDOWWagPs8AAAABfjGTmQ, #27 cdb6417 PRR_kwDOWWagPs8AAAABfjMjng or #28 bcac2d8 PRR_kwDOWWagPs8AAAABfjGWkA.
 
 - #29 · Phase 23 · Preserve warnings across unreliable CAP snapshots on cdb6417. Only fresh pages can authorize lifecycle changes. Retain positive warnings and duplicate conflicts on rejected pages. Existing age limits apply, including the exact boundary. Reproduced 80 failures before correction. 396 offline tests and both Ruff checks passed.
+
+- PR #31 PRR_kwDOWWagPs8AAAABfkC8vw on c50d303c3f395a6aaaf2f9c2d188f6871ddcb497. Reproduced 32 clock rollback failures. Require update ≤ receipt ≤ assessment even for old publication times. 428 offline tests and both Ruff checks passed.
