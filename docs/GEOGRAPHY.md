@@ -7,7 +7,3 @@ The CLI still requires an explicit point for monitoring. It compares that point 
 Require a returned GeoJSON Point in longitude, latitude order. Compare the two finite numbers at parsed numeric precision with zero tolerance. Supply the exact published precision to the request. If NWS rounds a coordinate, omit the discovered zone and grid and flag the mismatch. Independent point warnings remain applicable.
 
 Review PRR_kwDOWWagPs8AAAABfeKmkA on bc6c1ee5ee686685d7003f1cca7362014e2e027b prompted this check.
-
-The experimental 46269 benchmark requires stored discovery for its exact published point, PZZ535 and MTR/91,65, including matching raw grid identifiers. Missing or contradictory evidence excludes that forecast. Older archives without these products remain unverified. Source failures remain in the original read-only archive. Revalidate the mapping before using another cell.
-
-Review PRR_kwDOWWagPs8AAAABfeJ_NQ on 25762d2701b95a9c085fca81dbe5174000af5a60 requested archive-level verification.
