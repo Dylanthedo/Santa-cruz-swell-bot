@@ -72,3 +72,9 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - #42 · Phase 30 · Verify simulated previews against archived transitions on 91d4bac. Reuse preflight assessment validation. Compare current and prior records in archive order and render only regenerated, matching transitions. Count suppressed entries without printing stored bodies or locations. Legacy wording is suppressed. Tests cover corrupt, mixed and valid read-only backups. 211 offline tests and both Ruff checks passed.
 
 - PR #45 review 6420648567 (PRR_kwDOWWagPs8AAAABfrNSdw) on fc831c2e1b815174424610ce7c5bae516763718b. Reproduced ambiguous polling intervals in both key orders. Apply the same strict JSON decoder to archived settings and assessments before validation. Suppress unverifiable candidates while preserving independent previews. Verified unchanged archive bytes, 216 passing tests and both Ruff checks.
+
+- PR #49 review PRR_kwDOWWagPs8AAAABfrgqQA at 7e77f1e found no further blocking issues.
+
+- #48 · Phase 33 · Validate archive windows before text and dashboard display on fc57565. Fail closed on unverified parent metadata and withhold inconsistent windows with a bounded count. Preserve verified sibling warnings and legacy rows. Tested both output paths with network disabled, strict preflight rejection and byte-identical synthetic archives. No historical decisions recalculated. 227 offline tests and both Ruff checks passed.
+
+- PR #51 review 6420980387 (PRR_kwDOWWagPs8AAAABfrhiow) on 9f52b40b486e7bf469eb5b066aaa1b4efecfa17a. Reproduced four failures. Require positive intervals contained within the assessment. Display withholds invalid windows and retains sibling warnings. Strict preflight rejects contradictions. Exact bounds, empty evidence and legacy rows remain supported. 233 tests and both Ruff checks passed.
