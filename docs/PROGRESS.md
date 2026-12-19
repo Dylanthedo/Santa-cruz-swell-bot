@@ -68,3 +68,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - PR #55 review PRR_kwDOWWagPs8AAAABfsx8eQ at 0a50350 reported no blocking issue.
 
 - #54 · Phase 36 · Report SC150 sample gaps per Pacific window on 034b871. Show clipped UTC union, uncovered duration and largest gap per window. Distinguish missing, rejected and stale context with unverified model pairing. Tested skipped QC, noon boundaries, DST, warning precedence and empty outbox. No scoring or extra requests. 190 offline tests and both Ruff checks passed.
+
+- #59 · Phase 38 · Reject contradictory SC150 declarations on d3f082c. Reproduced 17 failures. Validate site identity, scoped attributes, variable units and unique scalar readings. Rejected products contribute zero coverage while raw evidence and separate receipts remain archived. Model pairing remains unverified. 215 offline tests and both Ruff checks passed.

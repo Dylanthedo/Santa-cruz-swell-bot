@@ -29,6 +29,48 @@ class ModelContext(BaseModel):
     peak_direction_deg: Measurement = Field(le=360)
 
 
+def _attributes(metadata: str) -> dict[tuple[str, ...], list[str]]:
+    """Index DAS strings by scope. Quoted text cannot introduce declarations."""
+    scopes: list[str] = []
+    attributes: dict[tuple[str, ...], list[str]] = {}
+    declaration: list[str] = []
+    for token in re.findall(r'"(?:[^"\\]|\\.)*"|[{};]|[^\s{};"]+', metadata):
+        if token == "{":
+            if len(declaration) != 1:
+                raise ValueError("Invalid metadata block")
+            scopes.append(declaration[0])
+        elif token == "}":
+            if declaration or not scopes:
+                raise ValueError("Invalid metadata block")
+            scopes.pop()
+        elif token == ";":
+            if len(declaration) >= 2:
+                scope = scopes[1:] if scopes[:1] == ["Attributes"] else scopes
+                key = (*scope, declaration[1])
+                if declaration[1] in {
+                    "units",
+                    "title",
+                    "date_created",
+                    "time_coverage_start",
+                    "time_coverage_end",
+                }:
+                    valid = (
+                        len(declaration) == 3
+                        and declaration[0] == "String"
+                        and declaration[2].startswith('"')
+                    )
+                    attributes.setdefault(key, []).append(
+                        declaration[2][1:-1] if valid else ""
+                    )
+        else:
+            declaration.append(token)
+            continue
+        declaration = []
+    if scopes or declaration:
+        raise ValueError("Incomplete metadata")
+    return attributes
+
+
 def samples(
     metadata: str,
     ascii_data: str,
@@ -36,13 +78,20 @@ def samples(
     *,
     metadata_retrieved: datetime | None = None,
 ) -> list[ModelContext]:
-    def attribute(key: str) -> str:
-        match = re.search(rf'String {key} "([^"]+)";', metadata)
-        if not match:
-            raise ValueError("missing CDIP metadata")
-        return match[1]
+    attributes = _attributes(metadata)
+    global_scope = (
+        ("NC_GLOBAL",) if any(k[0] == "NC_GLOBAL" for k in attributes) else ()
+    )
 
-    if "SC150_forecast.nc;" not in ascii_data or "SC150" not in attribute("title"):
+    def attribute(key: str) -> str:
+        values = attributes.get((*global_scope, key), [])
+        if len(values) != 1 or not values[0] or (global_scope and (key,) in attributes):
+            raise ValueError("Missing or ambiguous CDIP metadata")
+        return values[0]
+
+    datasets = re.findall(r"(?m)^[ \t]*(?:}[ \t]*)?([^\s;]+\.nc);[ \t]*$", ascii_data)
+    sites = re.findall(r"\bSC[0-9]+\b", attribute("title"))
+    if datasets != ["SC150_forecast.nc"] or sites != ["SC150"]:
         raise ValueError("wrong MOP site")
     for field, unit in {
         "waveTime": "seconds since 1970-01-01 00:00:00 UTC",
@@ -52,7 +101,7 @@ def samples(
         "waveDp": "degreeT",
         "metaWaterDepth": "meter",
     }.items():
-        if not re.search(rf'\b{field} \{{[^}}]*String units "{unit}";', metadata):
+        if attributes.get((field, "units")) != [unit]:
             raise ValueError("unsupported MOP units")
     created = instant(attribute("date_created"))
     if created > retrieved or (
@@ -61,10 +110,10 @@ def samples(
         raise ValueError("Metadata creation after retrieval")
 
     def scalar(key: str) -> float:
-        match = re.search(rf"^{key}, (.+)$", ascii_data, re.M)
-        if not match:
-            raise ValueError("missing MOP coordinate")
-        return float(match[1])
+        matches = re.findall(rf"^[ \t]*{key}[ \t]*,([^\n]*)$", ascii_data, re.M)
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous MOP coordinate")
+        return float(matches[0])
 
     if (scalar("metaLatitude"), scalar("metaLongitude")) != (
         36.94408,
