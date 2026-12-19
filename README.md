@@ -57,3 +57,7 @@ Generate the local dashboard with `uv run python -m swellbot.archive dashboard -
 Run `uv run python -m swellbot.archive simulate --database swellbot.sqlite3` to inspect local Telegram-style previews. Each invocation reads the newest run per location. Only new transitions younger than one polling interval and before the window starts are shown. Re-reading can display the same preview. Nothing is transmitted, acknowledged or marked delivered. With the live gate intact, an empty preview is expected.
 
 See the [roadmap](docs/ROADMAP.md), [geographic evidence](docs/GEOGRAPHY.md), [recovery drills](docs/RECOVERY.md) and [offline preflight](docs/PREFLIGHT.md). Release remains blocked.
+
+### Buoy observation alignment
+
+The parser checks the UTC time, direction, wind, gust and wave columns and units against the [NDBC standard meteorological format](https://www.ndbc.noaa.gov/faq/measdes.shtml). The first observation must have the same number of fields as the header and units. Additional aligned trailing columns are ignored. MM denotes a missing measurement. A rejected station contributes no normalized observation to new pairs. The archive is unchanged. Equal-width substitutions or compensating omissions and insertions can escape structural checks. A row alone cannot verify station identity.
