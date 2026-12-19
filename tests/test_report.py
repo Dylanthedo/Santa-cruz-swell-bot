@@ -197,3 +197,124 @@ def test_display_integrity(
         1 if valid else 2
     )
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_archived_measurement_annotations(
+    tmp_path: Path, legacy: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timezone
+    from html import unescape
+
+    from swellbot.archive import readonly
+    from swellbot.dashboard import render
+    from swellbot.models import MarineForecast
+    from swellbot.report import latest
+
+    monkeypatch.setattr(socket, "socket", None)
+    path = tmp_path / "age.db"
+    hour = timedelta(hours=1)
+    offset = timezone(-8 * hour)
+    noon = NOW + 7 * hour
+
+    def measurement(name: str, age: int, **values: float) -> MarineForecast:
+        return MarineForecast(
+            source="NWS grid",
+            native_field=name,
+            product="grid",
+            issued_at=(NOW - age * hour).astimezone(offset),
+            retrieved_at=(NOW - timedelta(minutes=15)).astimezone(offset),
+            valid_from=NOW + hour,
+            valid_until=noon + 3 * hour,
+            **values,
+        )
+
+    wind = measurement("windSpeed", 6, wind_knots=9)
+    gust = measurement("windGust", 1, gust_knots=5)
+    wave = measurement("waveHeight", 1, wave_ft=1)
+    conflict = wave.model_copy(update={"wave_ft": 0.5, "valid_from": noon})
+    warning = MarineForecast(
+        source="NWS alerts",
+        issued_at=NOW,
+        retrieved_at=NOW,
+        valid_from=noon,
+        valid_until=noon + hour,
+        hazards=("Gale Warning",),
+    )
+    results = evaluate([wind, gust, wave, conflict, warning], NOW, CFG)[:2]
+    with closing(open_history(path)) as db:
+        save(db, "test", NOW, CFG, {"grid": "PRIVATE_MARKER"}, [], [], results)
+        if legacy:
+            for key, raw in db.execute("SELECT window,details FROM results").fetchall():
+                details = json.loads(raw)
+                del details["evidence"]
+                db.execute(
+                    "UPDATE results SET details=? WHERE window=?",
+                    (json.dumps(details), key),
+                )
+            db.commit()
+    before = path.read_bytes()
+    with closing(readonly(path)) as db:
+        snapshot = latest(db)
+        assert latest(db) == snapshot and db.total_changes == 0
+    assert path.read_bytes() == before
+    text = snapshot.text()
+    html = unescape(render(snapshot))
+    assert "PRIVATE_MARKER" not in text + html
+    assert [s for _, s, _ in snapshot.windows] == ["UNKNOWN", "BLOCKED"]
+    assert "Gale Warning" in text and "outside preference wind_knots" in html
+    for index, (_, _, lines) in enumerate(snapshot.windows):
+        wind_line = next(item for item in lines if item.startswith("Wind 9.00"))
+        wave_line = next(
+            item for item in lines if item.startswith("Significant wave height 1.00")
+        )
+        gust_line = next(item for item in lines if item.startswith("Gusts 5.00"))
+        for measurement_line in (wind_line, wave_line, gust_line):
+            assert measurement_line in html and measurement_line in text
+            assert ("Legacy record, freshness unknown" in measurement_line) == legacy
+        assert "issued 2025-12-31 23:00 PST" in wind_line
+        assert "retrieved 2026-01-01 04:45 PST" in wind_line
+        assert "issue age at poll 6:00:00" in wind_line
+        assert "receipt age at poll 0:15:00" in wind_line
+        assert ("stale or future" in wind_line) == (not legacy)
+        assert "Recorded field uncertainty" not in gust_line
+        assert ("conflicting" in wave_line) == (index == 1 and not legacy)
+
+
+def test_field_annotations_respect_disjoint_intervals(tmp_path: Path) -> None:
+    from swellbot.archive import readonly
+    from swellbot.models import MarineForecast
+    from swellbot.report import latest
+
+    noon = NOW + timedelta(hours=7)
+    early = MarineForecast(
+        source="NWS grid",
+        issued_at=NOW,
+        retrieved_at=NOW,
+        valid_from=NOW,
+        valid_until=noon,
+        wind_knots=9,
+        native_field="windSpeed",
+    )
+    later = early.model_copy(
+        update={
+            "valid_from": noon,
+            "valid_until": noon + timedelta(hours=2),
+            "wind_knots": 3,
+        }
+    )
+    other = later.model_copy(
+        update={
+            "wind_knots": 4,
+            "issued_at": NOW - timedelta(hours=7),
+            "native_field": None,
+        }
+    )
+    result = evaluate([early, later, other], NOW, CFG)[1]
+    path = tmp_path / "nonoverlap.db"
+    with closing(open_history(path)) as db:
+        save(db, "test", NOW, CFG, {}, [], [], [result])
+    with closing(readonly(path)) as db:
+        text = latest(db).text()
+    assert "conflicting wind_knots" in text and "stale or future evidence" in text
+    assert "Recorded field uncertainty" not in text
