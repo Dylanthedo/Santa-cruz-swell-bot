@@ -1073,3 +1073,98 @@ def test_cap_operation_fields(
         assert early.status == Status.UNKNOWN
         assert late.status == (Status.UNKNOWN if valid else Status.BLOCKED)
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("zone", [False, True])
+@pytest.mark.parametrize("split", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "case", ["references", "identifier", "updated", "pagination", "next", "valid"]
+)
+def test_raw_duplicate_alert_fields(
+    zone: bool, split: bool, reverse: bool, case: str
+) -> None:
+    scope = "zone_alerts" if zone else "alerts"
+    query = "zone=PZZ535" if zone else "point=" + POINT.key
+    region = {"geocode": {"UGC": ["PZZ535"]}}
+    warning = (
+        ALERT
+        | region
+        | {"effective": (NOW + 8 * H).isoformat(), "expires": (NOW + 9 * H).isoformat()}
+    )
+    cancel = replacement({"identifier": "initial"}) | region
+    terminal = page(cancel) if split else page(warning, cancel)
+    url = f"{NWS}/alerts/active?{query}&cursor=3"
+
+    def duplicate(name: str, good: object, bad: object) -> str:
+        fields = [json.dumps(name) + ": " + json.dumps(v) for v in (good, bad)]
+        return ", ".join(reversed(fields) if reverse else fields)
+
+    if case in ("references", "identifier", "updated"):
+        good = {
+            "references": cancel["references"],
+            "identifier": "initial",
+            "updated": NOW.isoformat(),
+        }[case]
+        terminal = terminal.replace(
+            json.dumps(case) + ": " + json.dumps(good),
+            duplicate(case, good, "PRIVATE_MARKER"),
+        )
+    elif case in ("pagination", "next"):
+        field = (
+            duplicate("pagination", {"next": url}, None)
+            if case == "pagination"
+            else '"pagination":{' + duplicate("next", url, url + "0") + "}"
+        )
+        terminal = terminal[:-1] + "," + field + "}"
+    first = json.loads(page(warning))
+    first["pagination"] = {"next": f"{NWS}/alerts/active?{query}&cursor=2"}
+    calls = []
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {
+                        "forecastZone": NWS + "/zones/forecast/PZZ535",
+                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                    },
+                },
+            )
+        if request.url.path == "/alerts/active":
+            if ("zone" if zone else "point") not in request.url.params:
+                return httpx.Response(200, text=page())
+            calls.append(request.url.params.get("cursor"))
+            return httpx.Response(
+                200, text=json.dumps(first) if split and len(calls) == 1 else terminal
+            )
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        assert calls == ([None, "2"] if split else [None])
+        valid = case == "valid"
+        assert ("Gale Warning" in records) == (not valid)
+        assert early.status == Status.UNKNOWN and late.status == (
+            Status.UNKNOWN if valid else Status.BLOCKED
+        )
+        assert (scope + " checked, no known active hazard" in late.diagnostics) == valid
+        assert "PRIVATE_MARKER" not in failures + str(late.diagnostics)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+def test_duplicate_event_never_creates_positive_warning() -> None:
+    raw = page(ALERT).replace(
+        '"event": "Gale Warning"', '"event": "Storm Warning", "event": "Gale Warning"'
+    )
+    rows, incomplete = alert_pages([(raw, NOW, "alerts")], POINT.key, NOW)
+    assert incomplete and not rows

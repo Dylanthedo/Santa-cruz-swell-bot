@@ -11,6 +11,7 @@ import httpx
 
 from .geography import Point as Point
 from .geography import discovery_error
+from .hazards import decode_alert_page
 from .mop import COLUMNS, MOP
 
 NWS = "https://api.weather.gov"
@@ -66,11 +67,7 @@ def collect(
                     break
                 return
             try:
-                page = json.loads(products[key])
-                if page.get("type") != "FeatureCollection" or not isinstance(
-                    page.get("features"), list
-                ):
-                    break
+                page, _ = decode_alert_page(products[key])
                 if page.get("pagination") is None:
                     return
                 url = page["pagination"]["next"]
