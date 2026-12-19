@@ -162,3 +162,127 @@ def test_discovery_history_and_console(
                 and "zone matches" not in details["diagnostics"]
             )
         assert details["status"] == ("BLOCKED" if case == "warning" else "UNKNOWN")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "geometry",
+        "type",
+        "coordinates",
+        "properties",
+        "forecastGridData",
+        "forecastZone",
+        "clean",
+    ],
+)
+def test_duplicate_discovery_routes(case: str, reverse: bool) -> None:
+    import json
+    from contextlib import closing
+    from datetime import UTC, datetime, timedelta
+
+    import httpx
+
+    from swellbot.config import Settings
+    from swellbot.history import open_history
+    from swellbot.providers import NWS
+    from swellbot.service import run_once
+
+    candidate = area(V).model_copy(update={"zone": "PZZ535"})
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml").model_copy(
+        update={"candidate_area": candidate}
+    )
+    p = point(0.5, 0.25)
+    now = datetime(2026, 1, 1, 13, tzinfo=UTC)
+    geometry = {"type": "Point", "coordinates": [p.longitude, p.latitude]}
+    props = {
+        "forecastGridData": NWS + "/gridpoints/TST/0,0",
+        "forecastZone": NWS + "/zones/forecast/PZZ535",
+    }
+    data = {"geometry": geometry, "properties": props}
+    raw = json.dumps(data)
+    if case != "clean":
+        good = (data | geometry | props)[case]
+        bad = {
+            "geometry": {},
+            "type": "PRIVATE_MARKER",
+            "coordinates": [0, 0],
+            "properties": {},
+            "forecastGridData": NWS + "/gridpoints/OTHER/1,2",
+            "forecastZone": NWS + "/zones/forecast/PZZ000",
+        }[case]
+        fields = [json.dumps(case) + ": " + json.dumps(v) for v in (good, bad)]
+        raw = raw.replace(
+            fields[0], ", ".join(reversed(fields) if reverse else fields), 1
+        )
+    routes = []
+
+    def send(request: httpx.Request) -> httpx.Response:
+        url = request.url
+        if url.path.startswith("/points/"):
+            return httpx.Response(200, text=raw)
+        if url.path.startswith("/gridpoints/"):
+            routes.append(url.path)
+            return httpx.Response(
+                200,
+                json={
+                    "properties": {
+                        "gridId": "TST",
+                        "gridX": 0,
+                        "gridY": 0,
+                        "updateTime": now.isoformat(),
+                        "windSpeed": {
+                            "uom": "wmoUnit:km_h-1",
+                            "values": [
+                                {"validTime": now.isoformat() + "/P1D", "value": 1}
+                            ],
+                        },
+                    }
+                },
+            )
+        if url.path == "/alerts/active":
+            routes.append(dict(url.params))
+            features = []
+            if "point" in url.params:
+                features = [
+                    {
+                        "properties": {
+                            "event": "Gale Warning",
+                            "status": "Actual",
+                            "messageType": "Alert",
+                            "sent": now.isoformat(),
+                            "effective": (now + timedelta(hours=8)).isoformat(),
+                            "expires": (now + timedelta(hours=9)).isoformat(),
+                        }
+                    }
+                ]
+            return httpx.Response(
+                200,
+                json={
+                    "type": "FeatureCollection",
+                    "features": features,
+                    "updated": now.isoformat(),
+                },
+            )
+        return httpx.Response(404)
+
+    grid_ok = case in {"clean", "forecastZone"}
+    zone_ok = case in {"clean", "forecastGridData"}
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, cfg, p, client, lambda: now)
+        assert routes == [{"point": p.key}] + (
+            [{"zone": "PZZ535"}] if zone_ok else []
+        ) + (["/gridpoints/TST/0,0"] if grid_ok else [])
+        assert ("grid matches" in early.diagnostics) == grid_ok
+        assert ("zone matches" in late.diagnostics) == zone_ok
+        assert ("wind_knots" in early.worst) == grid_ok
+        assert ("point duplicate fields" in early.diagnostics) == (case != "clean")
+        assert "PRIVATE_MARKER" not in str(early.diagnostics)
+        assert db.execute(
+            "SELECT status FROM results ORDER BY start,end LIMIT 2"
+        ).fetchall() == [("UNKNOWN",), ("BLOCKED",)]
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)

@@ -18,6 +18,39 @@ NWS = "https://api.weather.gov"
 BUOYS = {"ndbc": "46042", "cdip": "46236", "point_buoy": "46269"}
 
 
+def discovery_properties(
+    raw: str, point: Point, failed: list[str] | None = None
+) -> dict:
+    """Never select a route from a duplicated discovery member."""
+    duplicate = object()
+    ambiguous = False
+
+    def members(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        nonlocal ambiguous
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                ambiguous = True
+                value = duplicate
+            fields[key] = value
+        return fields
+
+    data = json.loads(raw, object_pairs_hook=members)
+    if ambiguous and failed is not None:
+        failed.append("point duplicate fields")
+    if not isinstance(data, dict) or data.get("type") is duplicate:
+        raise ValueError("Invalid point response")
+    error = discovery_error(data, point)
+    if error:
+        if failed is not None:
+            failed.append(error)
+        raise ValueError("Invalid geometry")
+    props = data.get("properties")
+    if not isinstance(props, dict):
+        raise ValueError("Invalid properties")
+    return {key: value for key, value in props.items() if value is not duplicate}
+
+
 def read(client: httpx.Client, url: str, **params: str) -> str:
     for attempt in range(2):
         try:
@@ -98,12 +131,7 @@ def collect(
     pages("alerts", "point", point.key)
     if fetch("point", NWS + "/points/" + point.key):
         try:
-            discovery = json.loads(products["point"])
-            error = discovery_error(discovery, point)
-            if error:
-                failed.append(error)
-                raise ValueError
-            props = discovery["properties"]
+            props = discovery_properties(products["point"], point, failed)
             zone = props.get("forecastZone")
             if zone == NWS + "/zones/forecast/PZZ535":
                 pages("zone_alerts", "zone", "PZZ535")

@@ -88,3 +88,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - PR #45 follow-up PRR_kwDOWWagPs8AAAABfrOZ0A on fc57565 confirmed strict polling interval validation. No remaining finding.
 
 - #46 · Phase 31 · Reject duplicate JSON fields in marine alert queries on 07d530e. Reproduced 28 failures. Reject ambiguous pagination and disable lifecycle removal across affected queries while preserving independent positive features. Raw offline fixtures cover both field orders, page layouts, scopes and windows. 592 offline tests and both Ruff checks passed.
+
+- Reviews #56 PRR_kwDOWWagPs8AAAABfsyP4w (d4b9357) and #57 PRR_kwDOWWagPs8AAAABfsyaOQ (d3f082c) found no blocking issues.
+
+- #58 · Phase 37 · Reject ambiguous NWS discovery routes on 7e77f1e. Shared point decoding rejects ambiguous geometry and parent properties. Duplicated route fields disable only that route. Both orders tested for actual requests, candidate checks, afternoon warning retention and offline delivery. 606 offline tests and both Ruff checks passed.
