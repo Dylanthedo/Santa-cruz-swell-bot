@@ -626,6 +626,32 @@ def test_sc150_union(
 
 @pytest.mark.parametrize("case", ["available", "stale metadata", "missing", "rejected"])
 def test_sc150_window_diagnostics(case: str) -> None:
+    _check_sc150(case)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "field",
+    [
+        "metaLatitude",
+        "metaLongitude",
+        "metaWaterDepth",
+        "title",
+        "date_created",
+        "time_coverage_start",
+        "time_coverage_end",
+        "units",
+        "block",
+        "dataset",
+        "near",
+        "scope",
+    ],
+)
+def test_ambiguous_sc150(field: str, reverse: bool) -> None:
+    _check_sc150("rejected", field, reverse)
+
+
+def _check_sc150(case: str, field: str = "", reverse: bool = False) -> None:
     from swellbot.mop import COVERAGE_LABEL
 
     now = datetime(2026, 3, 8, 12, tzinfo=UTC)
@@ -653,11 +679,42 @@ def test_sc150_window_diagnostics(case: str) -> None:
     )
     values += "waveFlagPrimary[4]\n1,4,1,1\nwaveHs[4]\n1,1,1,1\nwaveTp[4]\n1,1,1,1\nwaveDp[4]\n1,1,1,1"
 
+    def pair(good: str, bad: str) -> str:
+        return "\n".join([bad, good] if reverse else [good, bad])
+
+    if field.startswith("meta"):
+        line = next(
+            line for line in values.splitlines() if line.startswith(field + ",")
+        )
+        values = values.replace(line, pair(line, field + ", 99"))
+    elif field == "dataset":
+        values = values.replace("SC150_forecast.nc;", "XSC150_forecast.nc;")
+    elif field == "near":
+        meta = meta.replace('"SC150"', '"SC1500"')
+    elif field == "units":
+        good = 'String units "meter";'
+        meta = meta.replace(good, pair(good, 'String units "feet";'), 1)
+    elif field == "block":
+        good = 'waveHs { String units "meter"; }'
+        meta = meta.replace(good, pair(good, 'waveHs { String units "feet"; }'))
+    elif field == "scope":
+        meta = meta.replace('String title "SC150";', 'other { String title "SC150"; }')
+    elif field:
+        good = next(
+            part.strip() + ";"
+            for part in meta.split(";")
+            if part.strip().startswith("String " + field + " ")
+        )
+        meta = meta.replace(good, pair(good, "String " + field + ' "PRIVATE_MARKER";'))
+    elif case == "rejected":
+        values = "invalid"
+    meta += ' unrelated { String units "meter"; }'
+
     def send(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith(".das"):
             return httpx.Response(200, text=meta)
         if request.url.path.endswith(".ascii") and case != "missing":
-            return httpx.Response(200, text="invalid" if case == "rejected" else values)
+            return httpx.Response(200, text=values)
         if request.url.path == "/alerts/active":
             alert = ALERT | {
                 "sent": now.isoformat(),
@@ -679,6 +736,14 @@ def test_sc150_window_diagnostics(case: str) -> None:
         assert not early.worst and not late.worst
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
         assert "SC150" not in db.execute("SELECT records FROM runs").fetchone()[0]
+        if field:
+            products = json.loads(db.execute("SELECT products FROM runs").fetchone()[0])
+            assert products["mop"] == values and products["mop_metadata"] == meta
+            assert "normalized_mop" not in products
+            assert {"mop", "mop_metadata"} <= json.loads(
+                products["normalized_retrieved"]
+            ).keys()
+            assert "PRIVATE_MARKER" not in str(late.diagnostics)
         for result, length, covered in [(early, 6, 4), (late, 9, 6)]:
             if case in {"missing", "rejected"}:
                 covered = 0
@@ -705,3 +770,18 @@ def test_sc150_diagnostic_preserves_nonexistent_window() -> None:
         result = run_once(db, cfg, POINT, client, lambda: now)[0]
         assert result.status == Status.UNKNOWN
         assert "invalid elapsed window" in result.diagnostics[-1]
+
+
+def test_sc150_scoped_attributes() -> None:
+    meta, data = mop_fixture()
+    globals_, variables = meta.split("waveTime {", 1)
+    wrapped = (
+        "Attributes { NC_GLOBAL { "
+        + globals_
+        + ' String description "other {units; }"; } waveTime {'
+        + variables
+        + ' other { String title "unrelated"; String units "meter"; } }'
+    )
+    assert len(samples(wrapped, "Dataset {\n} " + data, NOW)) == 1
+    with pytest.raises(ValueError):
+        samples(wrapped.replace('"SC150"', '"SC150 SC151"'), data, NOW)
