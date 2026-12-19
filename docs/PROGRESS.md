@@ -80,3 +80,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - #34 · Phase 25 · Isolate malformed discovery and alert pagination on efb9224. Reproduced excessive JSON nesting and false terminal metadata failures. Only absent or null pagination ends a query normally. Failed continuations preserve positive evidence and prevent lifecycle removal in that scope. No changes to retry limits or storage errors. 443 offline tests and both Ruff checks passed.
 
 - PR #37 review 6414161217 (PRR_kwDOWWagPs8AAAABflBVQQ) on 0cc5928a9e3f365a8cfab723cfa6775828d2968a. Reproduced 14 malformed or unreliable terminal-page cases. Validate the collection before accepting terminal metadata. Snapshot failures prevent lifecycle removal throughout that query while keeping positive evidence and separate zone processing. All 459 tests and both Ruff checks passed.
+
+- Reviews #37 PRR_kwDOWWagPs8AAAABflFYPQ (cea9999), #38 PRR_kwDOWWagPs8AAAABflCWrw (2f72e13) and #39 PRR_kwDOWWagPs8AAAABflHEMw (91d4bac) confirmed no outstanding correction.
+
+- #40 · Phase 28 · Reject malformed CAP operation fields on cea9999. Reproduced 56 failures. Null or omitted optional timestamps retain fallback behavior. Malformed intervals cannot supply a warning or remove a predecessor. Padded operation IDs cannot retire warnings. Tested both scopes, page orders and afternoon-only overlap. 543 offline tests and both Ruff checks passed.

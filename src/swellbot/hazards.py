@@ -37,6 +37,7 @@ def _reference_ids(
     if (
         not isinstance(message_id, str)
         or not message_id.strip()
+        or message_id != message_id.strip()
         or identities.get(message_id) != message
         or not isinstance(refs, list)
         or not refs
@@ -132,14 +133,16 @@ def alert_pages(
                         incomplete = True
                         continue
                     expires = instant(p["expires"])
-                    end = instant(p["ends"]) if p.get("ends") else expires
+                    end = instant(p["ends"]) if p.get("ends") is not None else expires
                     row = MarineForecast(
                         source="NWS alerts",
                         location=location,
                         product=product,
                         issued_at=sent,
                         retrieved_at=retrieved,
-                        valid_from=instant(p.get("onset") or p["effective"]),
+                        valid_from=instant(
+                            p["onset"] if p.get("onset") is not None else p["effective"]
+                        ),
                         valid_until=end,
                         hazards=(event,),
                     )
