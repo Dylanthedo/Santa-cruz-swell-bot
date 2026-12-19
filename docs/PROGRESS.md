@@ -66,3 +66,9 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - #36 · Phase 27 · Validate every archived assessment during preflight on 0243089. Stream assessment rows across locations and compare parent keys, status, window and aware instants against serialized details. Reject ambiguous JSON. Accept equivalent offsets and legacy results without interval evidence. Tests verify bounded private diagnostics and byte-identical backups. No classification replay, repair or release approval. 192 offline tests and both Ruff checks passed.
 
 - PR #39 review 6414197739 (PRR_kwDOWWagPs8AAAABflDj6w) on c0baf4edfd8672a37c87edf3c89fc0a9fb66f469. Reproduced acceptance of NaN, Infinity and -Infinity in nested unknown fields of older assessments. Reject these literals during decoding. Valid extensions and legacy rows still pass. Verified bounded diagnostics, unchanged backup bytes, 196 offline tests and both Ruff checks.
+
+- PR #43 review PRR_kwDOWWagPs8AAAABfrMgjg at 07d530e reported no further blocking findings.
+
+- #42 · Phase 30 · Verify simulated previews against archived transitions on 91d4bac. Reuse preflight assessment validation. Compare current and prior records in archive order and render only regenerated, matching transitions. Count suppressed entries without printing stored bodies or locations. Legacy wording is suppressed. Tests cover corrupt, mixed and valid read-only backups. 211 offline tests and both Ruff checks passed.
+
+- PR #45 review 6420648567 (PRR_kwDOWWagPs8AAAABfrNSdw) on fc831c2e1b815174424610ce7c5bae516763718b. Reproduced ambiguous polling intervals in both key orders. Apply the same strict JSON decoder to archived settings and assessments before validation. Suppress unverifiable candidates while preserving independent previews. Verified unchanged archive bytes, 216 passing tests and both Ruff checks.
