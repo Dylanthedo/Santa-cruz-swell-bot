@@ -10,7 +10,7 @@ from statistics import fmean
 from pydantic import BaseModel
 
 from .models import MarineForecast
-from .normalize import Observation
+from .normalize import Observation, instant
 
 
 class WavePair(BaseModel):
@@ -82,18 +82,43 @@ def _failures(raw: str) -> list[str]:
     return names
 
 
+def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("Ambiguous product metadata")
+    return data
+
+
+def _receipt_ok(
+    completed: str, products: dict, product: str, receipt: datetime
+) -> bool:
+    try:
+        if receipt.astimezone(UTC) > instant(completed):
+            return False
+        if "normalized_retrieved" not in products:
+            return True
+        stamps = json.loads(products["normalized_retrieved"], object_pairs_hook=_unique)
+        return isinstance(stamps, dict) and (
+            product not in stamps or instant(stamps[product]) == receipt.astimezone(UTC)
+        )
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        return False
+
+
 def accuracy(db: sqlite3.Connection) -> str:
     """One error per observation and forecast issuance. Omit conflicting repeats."""
     observations: dict[datetime, Observation] = {}
     conflicts = set()
     missing = rejected = bad_geo = invalid_source = late = unaligned = 0
     malformed_runs: set[int] = set()
+    bad_forecasts = bad_observations = 0
     forecast_keys = set()
-    for run_id, raw, failures in db.execute(
-        "SELECT id,products,failures FROM runs WHERE location=?", ("36.934,-122.034",)
+    for run_id, completed, raw, failures in db.execute(
+        "SELECT id,at,products,failures FROM runs WHERE location=?",
+        ("36.934,-122.034",),
     ):
         try:
-            data = json.loads(raw)
+            data = json.loads(raw, object_pairs_hook=_unique)
             if not isinstance(data, dict):
                 raise ValueError
             names = _failures(failures)
@@ -118,18 +143,22 @@ def accuracy(db: sqlite3.Connection) -> str:
         ):
             rejected += 1
             continue
+        if not _receipt_ok(completed, data, "point_buoy", obs.retrieved_at):
+            bad_observations += 1
+            continue
         at = obs.observed_at.astimezone(UTC)
         if observations.setdefault(at, obs).wave_ft != obs.wave_ft:
             conflicts.add(at)
     times = sorted(observations.keys() - conflicts)
     pairs: dict[tuple[datetime, datetime], set[float]] = defaultdict(set)
-    for run_id, raw, failures, products in db.execute(
-        "SELECT id,records,failures,products FROM runs WHERE location=?",
+    for run_id, completed, raw, failures, products in db.execute(
+        "SELECT id,at,records,failures,products FROM runs WHERE location=?",
         ("36.934,-122.034",),
     ):
         if run_id in malformed_runs:
             continue
         try:
+            data = json.loads(products, object_pairs_hook=_unique)
             records = _archive_list(raw)
             names = _failures(failures)
         except (ValueError, TypeError, RecursionError):
@@ -159,6 +188,9 @@ def accuracy(db: sqlite3.Connection) -> str:
             if row.product != "grid" or row.source != "NWS grid":
                 invalid_source += 1
                 continue
+            if not _receipt_ok(completed, data, "grid", row.retrieved_at):
+                bad_forecasts += 1
+                continue
             forecast_keys.add((row.issued_at, row.valid_from, row.valid_until))
             candidates = times[
                 bisect_left(times, row.valid_from) : bisect_left(times, row.valid_until)
@@ -180,6 +212,7 @@ def accuracy(db: sqlite3.Connection) -> str:
         f"Eligible observations={len(times)} | eligible forecast intervals={len(forecast_keys)} | matched pairs={matched}",
         f"Station runs missing={missing} | rejected={rejected} | conflicting observation times={len(conflicts)}",
         f"Forecast records excluded for geography/grid={bad_geo} | invalid source or record={invalid_source} | no aligned observation={unaligned}",
+        f"Receipt exclusions | forecasts={bad_forecasts} observations={bad_observations}",
         f"Malformed archive runs={len(malformed_runs)}",
         f"Late retrieval attempts={late} | conflicting forecast pairs={len(pairs) - matched}",
     ]
