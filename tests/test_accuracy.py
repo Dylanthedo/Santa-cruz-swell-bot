@@ -286,6 +286,46 @@ def test_bad_archive_container(column: str, payload: str | None) -> None:
     ],
 )
 def test_archived_grid_identity(tmp_path: Path, field: str, value: object) -> None:
+    bad = benchmark_products()
+    grid = json.loads(bad["grid"])
+    if value == "missing":
+        del grid["properties"][field]
+    else:
+        grid["properties"][field] = value
+    bad["grid"] = json.dumps(grid)
+    assert_rejected_geography(tmp_path, bad)
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "geometry",
+        "type",
+        "coordinates",
+        "properties",
+        "forecastGridData",
+        "forecastZone",
+    ],
+)
+@pytest.mark.parametrize("order", ["first", "last", "same"])
+def test_duplicate_point_member(tmp_path: Path, field: str, order: str) -> None:
+    bad = benchmark_products()
+    point = json.loads(bad["point"])
+    parent = (
+        point
+        if field in point
+        else point["geometry"]
+        if field in point["geometry"]
+        else point["properties"]
+    )
+    member = f'"{field}": {json.dumps(parent[field])}'
+    other = member if order == "same" else f'"{field}": null'
+    pair = [member, other] if order == "last" else [other, member]
+    bad["point"] = bad["point"].replace(member, ", ".join(pair))
+    assert_rejected_geography(tmp_path, bad)
+
+
+def assert_rejected_geography(tmp_path: Path, bad: dict[str, str]) -> None:
     path = tmp_path / "history.db"
     cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
     key = "36.934,-122.034"
@@ -309,13 +349,6 @@ def test_archived_grid_identity(tmp_path: Path, field: str, value: object) -> No
         observed_at=t + h,
         retrieved_at=t + h,
     )
-    bad = benchmark_products()
-    grid = json.loads(bad["grid"])
-    if value == "missing":
-        del grid["properties"][field]
-    else:
-        grid["properties"][field] = value
-    bad["grid"] = json.dumps(grid)
     with closing(open_history(path)) as db:
         for i in range(2):
             save(
