@@ -741,6 +741,37 @@ def test_rejected_predecessor_copy_invalidates_entire_reference_set(
     assert {row.hazards for row in rows} == {("Gale Warning",), ("Storm Warning",)}
 
 
+def _two_pages(first: dict, second: dict, zone: bool) -> httpx.Client:
+    query = "zone=PZZ535" if zone else "point=" + POINT.key
+    first["pagination"] = {"next": f"{NWS}/alerts/active?{query}&cursor=2"}
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {
+                        "forecastZone": NWS + "/zones/forecast/PZZ535",
+                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
+                    },
+                },
+            )
+        if (
+            request.url.path == "/alerts/active"
+            and ("zone" if zone else "point") in request.url.params
+        ):
+            return httpx.Response(
+                200, json=second if "cursor" in request.url.params else first
+            )
+        return httpx.Response(404)
+
+    return httpx.Client(transport=httpx.MockTransport(send))
+
+
 @pytest.mark.parametrize("zone", [False, True])
 @pytest.mark.parametrize("kind", ["Cancel", "Update"])
 @pytest.mark.parametrize("reverse", [False, True])
@@ -763,7 +794,6 @@ def test_page_freshness_controls_replacement(
     zone: bool, kind: str, reverse: bool, hour: int, stamp: str
 ) -> None:
     scope = "zone_alerts" if zone else "alerts"
-    query = "zone=PZZ535" if zone else "point=" + POINT.key
     original = ALERT | {
         "geocode": {"UGC": ["PZZ535"]},
         "effective": (NOW + hour * H).isoformat(),
@@ -797,35 +827,9 @@ def test_page_freshness_controls_replacement(
         }.get(stamp, NOW).isoformat()
     if reverse:
         first, second = second, first
-    first["pagination"] = {"next": f"{NWS}/alerts/active?{query}&cursor=2"}
-
-    def send(request: httpx.Request) -> httpx.Response:
-        if request.url.path.startswith("/points/"):
-            return httpx.Response(
-                200,
-                json={
-                    "geometry": {
-                        "type": "Point",
-                        "coordinates": [POINT.longitude, POINT.latitude],
-                    },
-                    "properties": {
-                        "forecastZone": NWS + "/zones/forecast/PZZ535",
-                        "forecastGridData": NWS + "/gridpoints/MTR/91,65",
-                    },
-                },
-            )
-        if (
-            request.url.path == "/alerts/active"
-            and ("zone" if zone else "point") in request.url.params
-        ):
-            return httpx.Response(
-                200, json=second if "cursor" in request.url.params else first
-            )
-        return httpx.Response(404)
-
     with (
         closing(open_history(Path(":memory:"))) as db,
-        httpx.Client(transport=httpx.MockTransport(send)) as client,
+        _two_pages(first, second, zone) as client,
     ):
         # Initial clock, three successful responses, then evaluation.
         receipts = [NOW, NOW]
@@ -1007,4 +1011,65 @@ def test_terminal_page_controls_prior_cancellation(case: str, hour: int) -> None
             Status.BLOCKED if broken and hour == 2 else Status.UNKNOWN
         )
         assert late.status == (Status.BLOCKED if broken else Status.UNKNOWN)
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("zone", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "kind,fields,valid",
+    [
+        *(
+            ("Update", {field: value}, False)
+            for field in ("onset", "ends")
+            for value in (False, 0, "", [], {})
+        ),
+        *(
+            (kind, {"id": key}, False)
+            for kind in ("Cancel", "Update")
+            for key in ("", " ", " next", "next ")
+        ),
+        ("Update", {"onset": None, "ends": None}, True),
+        ("Update", {}, True),
+        ("Cancel", {}, True),
+    ],
+)
+def test_cap_operation_fields(
+    zone: bool, reverse: bool, kind: str, fields: dict, valid: bool
+) -> None:
+    scope = "zone_alerts" if zone else "alerts"
+    region = {"geocode": {"UGC": ["PZZ535"]}}
+    original = (
+        ALERT
+        | region
+        | {"effective": (NOW + 8 * H).isoformat(), "expires": (NOW + 9 * H).isoformat()}
+    )
+    change = (
+        replacement({"identifier": "initial"}, kind=kind)
+        | region
+        | {
+            "event": "Storm Warning",
+            "effective": (NOW + 11 * H).isoformat(),
+            "expires": (NOW + 12 * H).isoformat(),
+        }
+        | fields
+    )
+    pages = [json.loads(page(original)), json.loads(page(change))]
+    if reverse:
+        pages.reverse()
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        _two_pages(*pages, zone) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        assert ("Gale Warning" in records) == (not valid)
+        assert ("Storm Warning" in records) == (
+            kind == "Update" and (valid or "id" in fields)
+        )
+        assert (scope + " incomplete lifecycle" in json.loads(failures)) == (not valid)
+        if not valid:
+            assert scope + " checked, no known active hazard" not in late.diagnostics
+        assert early.status == Status.UNKNOWN
+        assert late.status == (Status.UNKNOWN if valid else Status.BLOCKED)
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
