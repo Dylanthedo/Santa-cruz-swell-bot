@@ -23,7 +23,7 @@ from .hazards import (
 from .history import open_history, save
 from .mop import samples
 from .normalize import buoy, grid, instant, tides
-from .providers import BUOYS, Point, collect
+from .providers import BUOYS, Point, collect, discovery_properties
 
 
 def utc_now() -> datetime:
@@ -104,10 +104,10 @@ def run_once(
 
     zone = None
     cell = None
+    discovery = {}
     try:
-        if any(f.startswith("point geometry") for f in failed):
-            raise ValueError
-        zone_url = json.loads(products["point"])["properties"]["forecastZone"]
+        discovery = discovery_properties(products["point"], point)
+        zone_url = discovery["forecastZone"]
         if zone_url.startswith("https://api.weather.gov/zones/forecast/"):
             zone = zone_url.removeprefix("https://api.weather.gov/zones/forecast/")
     except errors:
@@ -119,7 +119,7 @@ def run_once(
         stamp = received["grid"]
         try:
             props = json.loads(raw)["properties"]
-            expected = json.loads(products["point"])["properties"]["forecastGridData"]
+            expected = discovery["forecastGridData"]
             if all(k in props for k in ("gridId", "gridX", "gridY")):
                 if not expected.endswith(
                     f"/{props['gridId']}/{props['gridX']},{props['gridY']}"
