@@ -33,6 +33,12 @@ NOW = datetime(2026, 1, 1, 13, tzinfo=UTC)
         "naive",
         "wrong day",
         "legacy",
+        "reversed",
+        "zero",
+        "before",
+        "after",
+        "boundary",
+        "no intervals",
         "empty",
     ],
 )
@@ -77,6 +83,26 @@ def test_display_integrity(
             details = json.loads(raw)
             if case == "legacy":
                 del details["evidence"]
+            elif case == "no intervals":
+                details["evidence"] = []
+            elif case in {"reversed", "zero", "before", "after", "boundary"}:
+                delta = timedelta(seconds=1)
+                start, end = {
+                    "reversed": (first.end + delta, first.start),
+                    "zero": (first.start, first.start),
+                    "before": (first.start - delta, first.end),
+                    "after": (first.start, first.end + delta),
+                    "boundary": (first.start, first.end),
+                }[case]
+                details["evidence"] = [
+                    {
+                        "start": start.isoformat(),
+                        "end": end.isoformat(),
+                        "finding": "boundary finding"
+                        if case == "boundary"
+                        else "PRIVATE_MARKER",
+                    }
+                ]
             else:
                 details["reasons"] = ["PRIVATE_MARKER"]
             if case == "status":
@@ -128,6 +154,7 @@ def test_display_integrity(
                 (raw, second.window),
             )
             db.commit()
+    valid = case in {"legacy", "boundary", "no intervals"}
     before = path.read_bytes()
     for command in ("report", "dashboard"):
         repeated = []
@@ -161,13 +188,12 @@ def test_display_integrity(
                 if case == "empty":
                     assert "No archived runs" in text
                 else:
+                    assert ("boundary finding" in text) == (case == "boundary")
                     assert "Gale Warning" in text and "BLOCKED" in text
-                    assert ("Unverified windows withheld: 1" in text) == (
-                        case != "legacy"
-                    )
+                    assert ("Unverified windows withheld: 1" in text) == (not valid)
             repeated.append(text)
         assert repeated[0] == repeated[1]
     assert preflight(["--config", str(CONFIG), "--database", str(path)]) == (
-        1 if case == "legacy" else 2
+        1 if valid else 2
     )
     assert path.read_bytes() == before

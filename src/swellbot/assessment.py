@@ -1,6 +1,7 @@
 """Read one archived assessment without recalculating decisions."""
 
 import json
+from datetime import UTC
 from typing import Never
 
 from .config import Settings
@@ -57,6 +58,11 @@ def archived_assessment(
     result = Result.model_validate(details)
     if result.status != status or result.window != window:
         raise ValueError("Inconsistent assessment")
+    for interval in result.evidence:
+        a = interval.start.astimezone(UTC)
+        b = interval.end.astimezone(UTC)
+        if not left <= a < b <= right:
+            raise ValueError("Invalid archived evidence interval")
     return result
 
 

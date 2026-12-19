@@ -76,3 +76,5 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - PR #49 review PRR_kwDOWWagPs8AAAABfrgqQA at 7e77f1e found no further blocking issues.
 
 - #48 · Phase 33 · Validate archive windows before text and dashboard display on fc57565. Fail closed on unverified parent metadata and withhold inconsistent windows with a bounded count. Preserve verified sibling warnings and legacy rows. Tested both output paths with network disabled, strict preflight rejection and byte-identical synthetic archives. No historical decisions recalculated. 227 offline tests and both Ruff checks passed.
+
+- PR #51 review 6420980387 (PRR_kwDOWWagPs8AAAABfrhiow) on 9f52b40b486e7bf469eb5b066aaa1b4efecfa17a. Reproduced four failures. Require positive intervals contained within the assessment. Display withholds invalid windows and retains sibling warnings. Strict preflight rejects contradictions. Exact bounds, empty evidence and legacy rows remain supported. 233 tests and both Ruff checks passed.
