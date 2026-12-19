@@ -64,3 +64,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - No correction requested for reviews PRR_kwDOWWagPs8AAAABfeSOgQ (e0b6b1c), PRR_kwDOWWagPs8AAAABfeSSXA (2ff48cf), PRR_kwDOWWagPs8AAAABfeSWrA (d835089), PRR_kwDOWWagPs8AAAABfeSaWw (6381d2e), PRR_kwDOWWagPs8AAAABfeSeHQ (5a9630a), PRR_kwDOWWagPs8AAAABfeSiMg (151358a).
 
 - Issue #20 · Phase 18 on phase-18-mop-provenance from PR #19 at 0243089. Separate metadata creation from forecast issuance and preserve independent warnings through missing or inconsistent reads.
+
+- PR #55 review PRR_kwDOWWagPs8AAAABfsx8eQ at 0a50350 reported no blocking issue.
+
+- #54 · Phase 36 · Report SC150 sample gaps per Pacific window on 034b871. Show clipped UTC union, uncovered duration and largest gap per window. Distinguish missing, rejected and stale context with unverified model pairing. Tested skipped QC, noon boundaries, DST, warning precedence and empty outbox. No scoring or extra requests. 190 offline tests and both Ruff checks passed.

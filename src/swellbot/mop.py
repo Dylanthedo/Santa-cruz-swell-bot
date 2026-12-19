@@ -1,7 +1,8 @@
 """Direct SC150 model samples, never interchangeable with the fishing point."""
 
 import re
-from datetime import UTC, datetime
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -113,3 +114,36 @@ def samples(
     if not records:
         raise ValueError("No usable MOP samples")
     return records
+
+
+COVERAGE_LABEL = "SC150 context (model pairing unverified)"
+
+
+def sample_coverage(
+    start: datetime, end: datetime, spans: Iterable[tuple[datetime, datetime]]
+) -> tuple[timedelta, timedelta, timedelta]:
+    """Return covered, uncovered and largest uncovered durations in elapsed time."""
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ValueError("Aware window required")
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
+    if end <= start:
+        raise ValueError("Invalid window")
+    intervals = []
+    for left, right in spans:
+        if left.tzinfo is None or right.tzinfo is None:
+            raise ValueError("Aware bounds required")
+        left = max(start, left.astimezone(UTC))
+        right = min(end, right.astimezone(UTC))
+        if left < right:
+            intervals.append((left, right))
+    cursor = start
+    missing = largest = timedelta()
+    for left, right in sorted(intervals):
+        if left > cursor:
+            gap = left - cursor
+            missing += gap
+            largest = max(largest, gap)
+        cursor = max(cursor, right)
+    tail = end - cursor
+    missing += tail
+    return end - start - missing, missing, max(largest, tail)

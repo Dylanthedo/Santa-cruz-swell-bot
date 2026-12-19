@@ -57,3 +57,7 @@ Generate the local dashboard with `uv run python -m swellbot.archive dashboard -
 Run `uv run python -m swellbot.archive simulate --database swellbot.sqlite3` to inspect local Telegram-style previews. Each invocation reads the newest run per location. Only new transitions younger than one polling interval and before the window starts are shown. Re-reading can display the same preview. Nothing is transmitted, acknowledged or marked delivered. With the live gate intact, an empty preview is expected.
 
 See the [roadmap](docs/ROADMAP.md), [geographic evidence](docs/GEOGRAPHY.md), [recovery drills](docs/RECOVERY.md) and [offline preflight](docs/PREFLIGHT.md). Release remains blocked.
+
+### SC150 sample coverage
+
+The local monitor reports covered time, uncovered time and the longest gap for each window as elapsed hours, minutes and seconds. Only accepted sample intervals contribute. The calculation clips intervals to the window in UTC and counts overlapping time once. A sample beginning at noon contributes only to the longer window. No interpolation or extrapolation fills gaps. Missing and rejected products provide no accepted spans. Stale metadata is labeled separately even when nominal sample bounds exist. These are context diagnostics only. Model pairing is unverified, and coverage does not establish fishing-point conditions or affect decisions.
