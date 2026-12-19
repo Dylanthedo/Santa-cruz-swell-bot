@@ -3,7 +3,7 @@
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from .assessment import archived_assessment
+from .assessment import archived_assessment, strict_json
 from .config import Settings
 from .evaluate import Result, boundary
 from .models import Status
@@ -78,7 +78,7 @@ def simulate(db: sqlite3.Connection, now: datetime) -> tuple[str, ...]:
     """
     for run_id, settings, body, location, stamp, *fields in db.execute(query):
         try:
-            cfg = Settings.model_validate_json(settings)
+            cfg = Settings.model_validate(strict_json(settings))
             age = now - instant(stamp)
             if not timedelta() <= age < timedelta(minutes=cfg.poll_minutes):
                 continue

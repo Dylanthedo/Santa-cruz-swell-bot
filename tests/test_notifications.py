@@ -1,3 +1,4 @@
+import json
 import socket
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -6,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from swellbot.archive import readonly
+from swellbot.assessment import strict_json
 from swellbot.config import Settings
 from swellbot.evaluate import evaluate
 from swellbot.history import open_history, save
@@ -133,3 +135,39 @@ def test_simulation_uses_prior_matching_location_and_window(tmp_path: Path) -> N
             "Personal preferences met" in m for m in messages
         )
         assert not simulate(db, entry.start)
+
+
+@pytest.mark.parametrize("first,last", [(30, 120), (120, 30)])
+def test_ambiguous_poll_interval_is_suppressed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: int, last: int
+) -> None:
+    monkeypatch.setattr(socket, "socket", None)
+    path = tmp_path / "interval.db"
+    entry = evaluate([], NOW, CFG)[0].model_copy(update={"status": Status.FAVORABLE})
+    check = NOW + 31 * MIN
+    with closing(open_history(path)) as db:
+        save(db, "A", NOW, CFG, {}, [], [], [entry])
+        save(db, "B", NOW + 30 * MIN, CFG, {}, [], [], [entry])
+        valid = simulate(db, check)
+        assert len(valid) == 1 and "run 2" in valid[0] and "FAVORABLE" in valid[0]
+        settings = CFG.model_dump(exclude={"poll_minutes"}, mode="json")
+        raw = (
+            json.dumps(settings)[:-1]
+            + f',"poll_minutes":{first},"poll_minutes":{last}}}'
+        )
+        db.execute("UPDATE runs SET settings=? WHERE id=1", (raw,))
+        db.commit()
+    before = path.read_bytes()
+    with closing(readonly(path)) as db:
+        expected = (*valid, "[SIMULATION ONLY] Unverified previews suppressed: 1")
+        assert simulate(db, check) == expected
+        assert simulate(db, check) == expected
+        assert db.total_changes == 0
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity"])
+def test_strict_archive_numbers(literal: str) -> None:
+    with pytest.raises(ValueError):
+        strict_json('{"nested":[' + literal + "]}")
+    assert strict_json(json.dumps(literal)) == literal

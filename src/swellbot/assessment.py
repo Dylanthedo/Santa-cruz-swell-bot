@@ -14,8 +14,15 @@ def _reject_constant(_literal: str) -> Never:
 def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("Ambiguous assessment fields")
+        raise ValueError("Ambiguous archive fields")
     return fields
+
+
+def strict_json(raw: str) -> object:
+    """Reject duplicate keys and non-JSON constants before validating archive data."""
+    return json.loads(
+        raw, object_pairs_hook=_unique_fields, parse_constant=_reject_constant
+    )
 
 
 def archived_assessment(
@@ -38,9 +45,7 @@ def archived_assessment(
         raise ValueError("Invalid assessment key")
     instant(stamp)
     left, right = instant(start), instant(end)
-    details = json.loads(
-        raw, object_pairs_hook=_unique_fields, parse_constant=_reject_constant
-    )
+    details = strict_json(raw)
     if (
         not isinstance(details, dict)
         or left >= right
