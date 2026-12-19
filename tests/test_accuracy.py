@@ -630,3 +630,110 @@ def test_duplicate_normalized_receipt(
         else:
             assert "Insufficient" in report and "MAE" not in report
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "conflict",
+        "offset",
+        "naive",
+        "null",
+        "duplicate",
+        "reverse",
+        "field",
+        "unit",
+        "legacy",
+        "valid",
+    ],
+)
+@pytest.mark.parametrize("sibling", [False, True])
+def test_wave_provenance(tmp_path: Path, case: str, sibling: bool) -> None:
+    from datetime import timezone
+
+    path = tmp_path / "wave.db"
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    t = datetime(2026, 1, 3, tzinfo=UTC)
+    h = timedelta(hours=1)
+    key = "36.934,-122.034"
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        native_field="waveHeight",
+        native_unit="wmoUnit:m",
+        issued_at=t,
+        retrieved_at=t,
+        valid_from=t,
+        valid_until=t + 2 * h,
+        wave_ft=1,
+    )
+    obs = Observation(
+        source="NDBC 46269",
+        wave_ft=2,
+        wind_knots=None,
+        gust_knots=None,
+        observed_at=t + h,
+        retrieved_at=t + h,
+    )
+    products = benchmark_products()
+    props = json.loads(products["grid"])["properties"]
+    props["updateTime"] = t.isoformat()
+    clean = products | {"grid": json.dumps({"properties": props})}
+    copy = row
+    if case == "conflict":
+        copy = row.model_copy(update={"issued_at": t - 24 * h})
+    elif case == "offset":
+        props["updateTime"] = t.astimezone(timezone(-8 * h)).isoformat()
+    elif case == "naive":
+        props["updateTime"] = t.replace(tzinfo=None).isoformat()
+    elif case == "null":
+        props["updateTime"] = None
+    elif case == "legacy":
+        del props["updateTime"]
+        copy = row.model_copy(update={"native_field": None, "native_unit": None})
+    elif case in {"field", "unit"}:
+        copy = row.model_copy(update={"native_" + case: "PRIVATE_MARKER"})
+    raw = json.dumps({"properties": props})
+    if case in {"duplicate", "reverse"}:
+        good = '"updateTime": ' + json.dumps(t.isoformat())
+        bad = '"updateTime": "PRIVATE_MARKER"'
+        raw = raw.replace(
+            good, ", ".join([good, bad] if case == "duplicate" else [bad, good])
+        )
+    valid = case in {"valid", "offset", "legacy"}
+    if not valid:
+        copy = copy.model_copy(update={"wave_ft": 9})
+    with closing(open_history(path)) as db:
+        save(db, key, t, cfg, products | {"grid": raw}, [copy], [], [])
+        if sibling:
+            save(db, key, t + h / 2, cfg, clean, [row, row], [], [])
+        save(
+            db,
+            key,
+            t + h,
+            cfg,
+            {"normalized_point_buoy": obs.model_dump_json()},
+            [],
+            [],
+            [],
+        )
+    before = path.read_bytes()
+    with closing(readonly(path)) as db:
+        report = accuracy(db)
+        assert (
+            report == accuracy(db)
+            and "PRIVATE_MARKER" not in report
+            and key not in report
+        )
+        assert f"matched pairs={int(valid or sibling)}" in report
+        assert "24–48 h" not in report
+        if valid or sibling:
+            assert "0–24 h | n=1 | bias -1.00 | MAE 1.00" in report
+        else:
+            assert "Insufficient" in report and "MAE" not in report
+        assert (
+            f"Provenance records | excluded={int(not valid)} legacy={int(case == 'legacy')} verified={2 * int(sibling) + int(case in ('offset', 'valid'))}"
+            in report
+        )
+    assert path.read_bytes() == before

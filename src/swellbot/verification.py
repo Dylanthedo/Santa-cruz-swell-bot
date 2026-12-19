@@ -10,7 +10,7 @@ from statistics import fmean
 from pydantic import BaseModel
 
 from .models import MarineForecast
-from .normalize import Observation, instant
+from .normalize import FIELDS, Observation, instant
 
 
 class WavePair(BaseModel):
@@ -116,6 +116,12 @@ def _receipt_ok(
         return False
 
 
+def _grid_issue(products: dict) -> datetime | None:
+    """Legacy grids may omit updateTime. Explicit null is not an omission."""
+    props = json.loads(products["grid"], object_pairs_hook=_unique)["properties"]
+    return instant(props["updateTime"]) if "updateTime" in props else None
+
+
 def accuracy(db: sqlite3.Connection) -> str:
     """One error per observation and forecast issuance. Omit conflicting repeats."""
     observations: dict[datetime, Observation] = {}
@@ -123,6 +129,9 @@ def accuracy(db: sqlite3.Connection) -> str:
     missing = rejected = bad_geo = invalid_source = late = unaligned = 0
     malformed_runs: set[int] = set()
     bad_forecasts = bad_observations = 0
+    excluded = legacy = confirmed = 0
+    wave_name = "waveHeight"
+    _, wave_unit, _ = FIELDS[wave_name]
     forecast_keys = set()
     for run_id, completed, raw, failures in db.execute(
         "SELECT id,at,products,failures FROM runs WHERE location=?",
@@ -185,6 +194,13 @@ def accuracy(db: sqlite3.Connection) -> str:
             f.startswith(("grid", "unverified marine zone", "point geometry"))
             for f in names
         )
+        issue = None
+        invalid_issue = False
+        if verified:
+            try:
+                issue = _grid_issue(data)
+            except (TypeError, KeyError, ValueError, OverflowError, RecursionError):
+                invalid_issue = True
         for record in records:
             if record is _AMBIGUOUS:
                 bad_forecasts += 1
@@ -211,6 +227,18 @@ def accuracy(db: sqlite3.Connection) -> str:
             if not _receipt_ok(completed, data, "grid", row.retrieved_at):
                 bad_forecasts += 1
                 continue
+            if (
+                invalid_issue
+                or (issue is not None and issue != row.issued_at.astimezone(UTC))
+                or row.native_field not in (None, wave_name)
+                or row.native_unit not in (None, wave_unit)
+            ):
+                excluded += 1
+                continue
+            if issue is None or row.native_field is None or row.native_unit is None:
+                legacy += 1
+            else:
+                confirmed += 1
             forecast_keys.add((row.issued_at, row.valid_from, row.valid_until))
             candidates = times[
                 bisect_left(times, row.valid_from) : bisect_left(times, row.valid_until)
@@ -233,6 +261,7 @@ def accuracy(db: sqlite3.Connection) -> str:
         f"Station runs missing={missing} | rejected={rejected} | conflicting observation times={len(conflicts)}",
         f"Forecast records excluded for geography/grid={bad_geo} | invalid source or record={invalid_source} | no aligned observation={unaligned}",
         f"Receipt exclusions | forecasts={bad_forecasts} observations={bad_observations}",
+        f"Provenance records | excluded={excluded} legacy={legacy} verified={confirmed}",
         f"Malformed archive runs={len(malformed_runs)}",
         f"Late retrieval attempts={late} | conflicting forecast pairs={len(pairs) - matched}",
     ]
