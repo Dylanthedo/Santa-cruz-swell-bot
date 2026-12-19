@@ -2,11 +2,13 @@
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from .assessment import archived_assessment, check_window, strict_json
 from .config import Limits, Settings
-from .normalize import instant
+from .evaluate import Result
+from .models import MarineForecast
+from .normalize import FIELDS, instant
 
 LABELS = {
     "wind_knots": ("Wind", "kn"),
@@ -41,6 +43,34 @@ _INVALID = (
     RecursionError,
     OverflowError,
 )
+
+
+def _age(poll: datetime, stamp: datetime) -> str:
+    elapsed = poll - stamp.astimezone(UTC)
+    return str(elapsed) if elapsed >= timedelta() else f"{-elapsed} after poll"
+
+
+def _uncertainty(result: Result, field: str, row: MarineForecast) -> str:
+    if "evidence" not in result.model_fields_set:
+        return "Legacy record, freshness unknown"
+    flags = []
+    for item in result.evidence:
+        if item.end <= row.valid_from or item.start >= row.valid_until:
+            continue
+        for prefix in ("stale or future", "conflicting"):
+            if not item.finding.startswith(prefix + " "):
+                continue
+            name = item.finding.removeprefix(prefix + " ")
+            target = FIELDS[name][0] if name in FIELDS else name
+            if target != field or (item.sources and row.source not in item.sources):
+                continue
+            if prefix not in flags:
+                flags.append(prefix)
+    return (
+        "Recorded field uncertainty: " + ", ".join(flags)
+        if flags
+        else "Freshness not established by this report"
+    )
 
 
 def latest(db: sqlite3.Connection, *, strict: bool = False) -> Snapshot:
@@ -105,7 +135,11 @@ def latest(db: sqlite3.Connection, *, strict: bool = False) -> Snapshot:
                 if a >= b or row.location not in (None, location):
                     raise ValueError
                 lines.append(
-                    f"{label} {getattr(row, field):.2f} {unit} · {local(a)} – {local(b)} · {row.source}"
+                    f"{label} {getattr(row, field):.2f} {unit} · valid {local(a)} – {local(b)} · {row.source}"
+                    f" · issued {local(row.issued_at)} · retrieved {local(row.retrieved_at)}"
+                    f" · issue age at poll {_age(completed, row.issued_at)}"
+                    f" · receipt age at poll {_age(completed, row.retrieved_at)}"
+                    f" · {_uncertainty(result, field, row)}"
                 )
             for item in result.evidence:
                 lines.append(
