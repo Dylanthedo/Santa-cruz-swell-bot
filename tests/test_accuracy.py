@@ -356,3 +356,71 @@ def test_archived_grid_identity(tmp_path: Path, field: str, value: object) -> No
         else:
             assert "eligible forecast intervals=0 | matched pairs=0" in report
             assert "MAE" not in report and "bias" not in report
+
+
+@pytest.mark.parametrize("bad", [True, False])
+def test_buoy_ingestion_alignment(tmp_path: Path, bad: bool) -> None:
+    import httpx
+
+    from swellbot.providers import Point
+    from swellbot.service import run_once
+
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    point = Point(latitude=36.934, longitude=-122.034)
+    now = datetime(2026, 3, 4, 13, tzinfo=UTC)
+    h = timedelta(hours=1)
+    raw = "#YY MM DD hh mm WDIR WSPD GST WVHT DPD\n#yr mo dy hr mn degT m/s m/s m sec\n2026 03 04 13 00 180 1 2 0.6096 5"
+    forecast = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=point.key,
+        wave_ft=1,
+        issued_at=now - h,
+        retrieved_at=now - h,
+        valid_from=now - h,
+        valid_until=now + h,
+    )
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".txt"):
+            shifted = bad and request.url.path.endswith("/46269.txt")
+            return httpx.Response(
+                200, text=raw.replace(" 1 2 ", " 2 ") if shifted else raw
+            )
+        if request.url.path == "/alerts/active":
+            alert = {
+                "event": "Gale Warning",
+                "status": "Actual",
+                "messageType": "Alert",
+                "sent": now.isoformat(),
+                "effective": (now + 8 * h).isoformat(),
+                "expires": (now + 9 * h).isoformat(),
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "type": "FeatureCollection",
+                    "updated": now.isoformat(),
+                    "features": [{"properties": alert}],
+                },
+            )
+        return httpx.Response(404)
+
+    path = tmp_path / "obs.db"
+    with (
+        closing(open_history(path)) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        save(db, point.key, now - h, cfg, benchmark_products(), [forecast], [], [])
+        early, late, *_ = run_once(db, cfg, point, client, lambda: now)
+        assert early.status == "UNKNOWN" and late.status == "BLOCKED"
+        products = json.loads(
+            db.execute("SELECT products FROM runs WHERE id=2").fetchone()[0]
+        )
+        assert "normalized_ndbc" in products and "normalized_cdip" in products
+        assert ("normalized_point_buoy" in products) == (not bad)
+        assert ("point_buoy" in late.diagnostics) == bad
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+    with closing(readonly(path)) as db:
+        report = accuracy(db)
+        assert ("matched pairs=0" if bad else "n=1 | bias -1.00 | MAE 1.00") in report

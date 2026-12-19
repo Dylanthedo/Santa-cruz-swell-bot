@@ -119,13 +119,14 @@ class Observation(BaseModel):
 
 def buoy(raw: str, station: str, retrieved: datetime) -> Observation:
     header, units, row = raw.splitlines()[:3]
-    if header.split()[6:9] != ["WSPD", "GST", "WVHT"] or units.split()[6:9] != [
-        "m/s",
-        "m/s",
-        "m",
-    ]:
+    labels, measures, values = header.split(), units.split(), row.split()
+    if (
+        labels[:9] != "#YY MM DD hh mm WDIR WSPD GST WVHT".split()
+        or measures[:9] != "#yr mo dy hr mn degT m/s m/s m".split()
+        or not len(labels) == len(measures) == len(values)
+        or not re.fullmatch(r"[0-9]{4}( [0-9]{2}){4}", " ".join(values[:5]))
+    ):
         raise ValueError("Unexpected buoy columns")
-    values = row.split()
 
     def convert(index: int, divisor: float) -> float | None:
         return None if values[index] == "MM" else float(values[index]) / divisor
