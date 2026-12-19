@@ -48,7 +48,7 @@ def check_history(path: Path) -> None:
             _check_assessments(db)
         except (TypeError, ValueError, KeyError, OverflowError, RecursionError):
             raise ValueError("Invalid assessment record") from None
-        if not latest(db).windows:
+        if not latest(db, strict=True).windows:
             raise ValueError("No archived assessments")
 
 

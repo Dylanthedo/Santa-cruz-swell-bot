@@ -3,7 +3,8 @@
 import json
 from typing import Never
 
-from .evaluate import Result
+from .config import Settings
+from .evaluate import Result, boundary
 from .normalize import instant
 
 
@@ -57,3 +58,16 @@ def archived_assessment(
     if result.status != status or result.window != window:
         raise ValueError("Inconsistent assessment")
     return result
+
+
+def check_window(result: Result, cfg: Settings) -> None:
+    day = result.start.astimezone(cfg.timezone).date()
+    for window in cfg.windows:
+        label = f"{cfg.timezone} {day} {window.start:02}-{window.end:02}"
+        if (
+            result.window == label
+            and result.start == boundary(day, window.start, cfg)[0]
+            and result.end == boundary(day, window.end, cfg)[0]
+        ):
+            return
+    raise ValueError("Unverified window")

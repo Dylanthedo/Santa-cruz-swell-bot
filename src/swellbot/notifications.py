@@ -3,9 +3,9 @@
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from .assessment import archived_assessment, strict_json
+from .assessment import archived_assessment, check_window, strict_json
 from .config import Settings
-from .evaluate import Result, boundary
+from .evaluate import Result
 from .models import Status
 from .normalize import instant
 
@@ -47,19 +47,6 @@ def _prior(
     return prior.status
 
 
-def _check_window(result: Result, cfg: Settings) -> None:
-    day = result.start.astimezone(cfg.timezone).date()
-    for window in cfg.windows:
-        label = f"{cfg.timezone} {day} {window.start:02}-{window.end:02}"
-        if (
-            result.window == label
-            and result.start == boundary(day, window.start, cfg)[0]
-            and result.end == boundary(day, window.end, cfg)[0]
-        ):
-            return
-    raise ValueError("Unverified window")
-
-
 def simulate(db: sqlite3.Connection, now: datetime) -> tuple[str, ...]:
     """Render only verified fresh transitions. Never echo stored message text."""
     if now.tzinfo is None:
@@ -85,7 +72,7 @@ def simulate(db: sqlite3.Connection, now: datetime) -> tuple[str, ...]:
             result = archived_assessment(location, stamp, *fields)
             if result.start <= now:
                 continue
-            _check_window(result, cfg)
+            check_window(result, cfg)
             previous = _prior(db, run_id, location, result, stamp)
             expected = preview(previous, result)
             if expected is None or expected != body:
