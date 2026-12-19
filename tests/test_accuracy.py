@@ -424,3 +424,209 @@ def test_buoy_ingestion_alignment(tmp_path: Path, bad: bool) -> None:
     with closing(readonly(path)) as db:
         report = accuracy(db)
         assert ("matched pairs=0" if bad else "n=1 | bias -1.00 | MAE 1.00") in report
+
+
+@pytest.mark.parametrize("product", ["grid", "point_buoy"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "after",
+        "naive",
+        "invalid",
+        "missing",
+        "mismatch",
+        "bad_map",
+        "equal",
+        "offset",
+        "legacy",
+        "mixed",
+    ],
+)
+def test_receipt_order(tmp_path: Path, product: str, case: str) -> None:
+    from datetime import timezone
+
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    path = tmp_path / "history.db"
+    t = datetime(2026, 1, 1, tzinfo=UTC)
+    h = timedelta(hours=1)
+    key = "36.934,-122.034"
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        issued_at=t,
+        retrieved_at=t,
+        valid_from=t,
+        valid_until=t + 2 * h,
+        wave_ft=1,
+    )
+    obs = Observation(
+        source="NDBC 46269",
+        observed_at=t + h,
+        retrieved_at=t + h,
+        wind_knots=None,
+        gust_knots=None,
+        wave_ft=2,
+    )
+    valid = case in {"equal", "offset", "legacy"}
+    with closing(open_history(path)) as db:
+        for index, name in enumerate(("grid", "point_buoy")):
+            receipt = t + index * h
+            data = (
+                benchmark_products()
+                if name == "grid"
+                else {"normalized_point_buoy": obs.model_dump_json()}
+            )
+            rows = [row] if name == "grid" else []
+            if product == name and case != "legacy":
+                stamp = receipt + h if case == "mismatch" else receipt
+                data["normalized_retrieved"] = (
+                    json.dumps({name: stamp.astimezone(timezone(-8 * h)).isoformat()})
+                    if case != "bad_map"
+                    else "PRIVATE_MARKER"
+                )
+            save(db, key, receipt, cfg, data, rows, [], [])
+        if case == "mixed":
+            bad = (
+                benchmark_products()
+                if product == "grid"
+                else {
+                    "normalized_point_buoy": obs.model_copy(
+                        update={"wave_ft": 7}
+                    ).model_dump_json()
+                }
+            )
+            bad["normalized_retrieved"] = json.dumps(
+                {
+                    product: t.isoformat()
+                    if product == "point_buoy"
+                    else (t + h).isoformat()
+                }
+            )
+            save(
+                db,
+                key,
+                t + 2 * h,
+                cfg,
+                bad,
+                [row.model_copy(update={"wave_ft": 7})] if product == "grid" else [],
+                [],
+                [],
+            )
+        if case in {"after", "naive", "invalid", "missing", "offset", "legacy"}:
+            receipt = t if product == "grid" else t + h
+            value = {
+                "after": (receipt - h / 2).isoformat(),
+                "naive": receipt.replace(tzinfo=None).isoformat(),
+                "invalid": "PRIVATE_MARKER",
+                "missing": None,
+                "offset": receipt.astimezone(timezone(-8 * h)).isoformat(),
+                "legacy": (t + 3 * h).isoformat(),
+            }[case]
+            db.execute(
+                "UPDATE runs SET at=? WHERE id=?",
+                (value, 1 if product == "grid" else 2),
+            )
+            db.commit()
+    before = path.read_bytes()
+    with closing(readonly(path)) as db:
+        report = accuracy(db)
+        assert report == accuracy(db) and "PRIVATE_MARKER" not in report
+        if valid or case == "mixed":
+            assert (
+                "matched pairs=1" in report and "n=1 | bias -1.00 | MAE 1.00" in report
+            )
+        else:
+            assert (
+                "matched pairs=0" in report
+                and "Insufficient" in report
+                and "MAE" not in report
+            )
+        assert (
+            f"Receipt exclusions | forecasts={int(not valid and product == 'grid')} observations={int(not valid and product == 'point_buoy')}"
+            in report
+        )
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("product", ["grid", "point_buoy"])
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("mapped", [False, True])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_duplicate_normalized_receipt(
+    tmp_path: Path, product: str, reverse: bool, mapped: bool, mixed: bool
+) -> None:
+    path = tmp_path / "receipts.db"
+    cfg = Settings.load(Path(__file__).parents[1] / "config.example.yaml")
+    t = datetime(2026, 1, 1, tzinfo=UTC)
+    h = timedelta(hours=1)
+    key = "36.934,-122.034"
+    row = MarineForecast(
+        source="NWS grid",
+        product="grid",
+        location=key,
+        issued_at=t,
+        retrieved_at=t,
+        valid_from=t,
+        valid_until=t + 2 * h,
+        wave_ft=1,
+    )
+    obs = Observation(
+        source="NDBC 46269",
+        observed_at=t + h,
+        retrieved_at=t + h,
+        wind_knots=None,
+        gust_knots=None,
+        wave_ft=2,
+    )
+    bad = (
+        (row if product == "grid" else obs)
+        .model_copy(update={"wave_ft": 7})
+        .model_dump_json()
+    )
+    extra = '"retrieved_at":"' + (t + 3 * h).isoformat() + '"'
+    bad = bad[:-1] + "," + extra + "}" if reverse else "{" + extra + "," + bad[1:]
+    products = benchmark_products()
+    station = {
+        "normalized_point_buoy": bad
+        if product == "point_buoy"
+        else obs.model_dump_json()
+    }
+    if mapped:
+        products["normalized_retrieved"] = json.dumps({"grid": t.isoformat()})
+        station["normalized_retrieved"] = json.dumps(
+            {"point_buoy": (t + h).isoformat()}
+        )
+    with closing(open_history(path)) as db:
+        save(db, key, t, cfg, products, [row], [], [])
+        if product == "grid":
+            records = "[" + bad + ("," + row.model_dump_json() if mixed else "") + "]"
+            db.execute("UPDATE runs SET records=? WHERE id=1", (records,))
+            db.commit()
+        save(db, key, t + h, cfg, station, [], [], [])
+        if product == "point_buoy" and mixed:
+            save(
+                db,
+                key,
+                t + 2 * h,
+                cfg,
+                station | {"normalized_point_buoy": obs.model_dump_json()},
+                [],
+                [],
+                [],
+            )
+    before = path.read_bytes()
+    with closing(readonly(path)) as db:
+        report = accuracy(db)
+        assert report == accuracy(db)
+        assert key not in report and "03:00" not in report
+        assert f"matched pairs={int(mixed)}" in report
+        assert (
+            f"Receipt exclusions | forecasts={int(product == 'grid')} observations={int(product == 'point_buoy')}"
+            in report
+        )
+        if mixed:
+            assert "n=1 | bias -1.00 | MAE 1.00" in report
+        else:
+            assert "Insufficient" in report and "MAE" not in report
+    assert path.read_bytes() == before
