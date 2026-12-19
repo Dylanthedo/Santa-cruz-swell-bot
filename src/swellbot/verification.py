@@ -68,8 +68,19 @@ def benchmark_geography(raw: str) -> bool:
         return False
 
 
+_AMBIGUOUS = object()
+
+
+def _normalized(pairs: list[tuple[str, object]]) -> object:
+    # Isolate duplicate fields to one object so sibling forecasts survive.
+    try:
+        return _unique(pairs)
+    except ValueError:
+        return _AMBIGUOUS
+
+
 def _archive_list(raw: str) -> list:
-    values = json.loads(raw)
+    values = json.loads(raw, object_pairs_hook=_normalized)
     if not isinstance(values, list):
         raise ValueError
     return values
@@ -132,8 +143,14 @@ def accuracy(db: sqlite3.Connection) -> str:
             missing += 1
             continue
         try:
-            obs = Observation.model_validate_json(data["normalized_point_buoy"])
-        except (ValueError, TypeError):
+            normalized = json.loads(
+                data["normalized_point_buoy"], object_pairs_hook=_normalized
+            )
+            if normalized is _AMBIGUOUS:
+                bad_observations += 1
+                continue
+            obs = Observation.model_validate(normalized)
+        except (ValueError, TypeError, RecursionError):
             rejected += 1
             continue
         if (
@@ -169,6 +186,9 @@ def accuracy(db: sqlite3.Connection) -> str:
             for f in names
         )
         for record in records:
+            if record is _AMBIGUOUS:
+                bad_forecasts += 1
+                continue
             if not isinstance(record, dict):
                 invalid_source += 1
                 continue
