@@ -598,3 +598,110 @@ def test_mop_evidence_archive(case: str, diagnostic: str) -> None:
             assert sample["metadata_retrieved_at"] != sample["retrieved_at"]
         else:
             assert "normalized_mop" not in products
+
+
+@pytest.mark.parametrize(
+    "hours,expected",
+    [
+        ([(0, 2), (4, 9)], [(4, 2, 2), (7, 2, 2)]),
+        ([(1, 5)], [(4, 2, 1), (4, 5, 4)]),
+        ([(6, 9)], [(0, 6, 6), (3, 6, 6)]),
+        ([(-1, 2), (2, 6), (6, 10)], [(6, 0, 0), (9, 0, 0)]),
+        ([(3, 5), (1, 4), (2, 3)], [(4, 2, 1), (4, 5, 4)]),
+        ([(-4, 0), (9, 11)], [(0, 6, 6), (0, 9, 9)]),
+    ],
+)
+def test_sc150_union(
+    hours: list[tuple[int, int]], expected: list[tuple[int, int, int]]
+) -> None:
+    from swellbot.mop import sample_coverage
+
+    start = NOW + H
+    spans = [(start + a * H, start + b * H) for a, b in hours]
+    for length, counts in zip((6, 9), expected, strict=True):
+        totals = sample_coverage(start, start + length * H, spans)
+        assert totals == tuple(n * H for n in counts)
+        assert totals[0] + totals[1] == length * H
+
+
+@pytest.mark.parametrize("case", ["available", "stale metadata", "missing", "rejected"])
+def test_sc150_window_diagnostics(case: str) -> None:
+    from swellbot.mop import COVERAGE_LABEL
+
+    now = datetime(2026, 3, 8, 12, tzinfo=UTC)
+    start = now + H
+    meta, template = mop_fixture()
+    created = now - 24 * H if case == "stale metadata" else now
+    meta = (
+        meta.replace("1970-01-01T00:00Z", created.isoformat(), 1)
+        .replace("1970-01-01T00:00Z", now.isoformat())
+        .replace("1970-01-02T00:00Z", (now + 24 * H).isoformat())
+    )
+    bounds = [(0, 2), (2, 4), (4, 6), (6, 8)]
+
+    def epoch(offset: int) -> int:
+        return int((start + offset * H).timestamp())
+
+    values = (
+        template.split("waveTime[")[0]
+        + "waveTime[4]\n"
+        + ",".join(str(epoch(a)) for a, _ in bounds)
+        + "\nwaveTimeBounds[4][2]\n"
+    )
+    values += "".join(
+        f"[{i}], {epoch(a)}, {epoch(b)}\n" for i, (a, b) in enumerate(bounds)
+    )
+    values += "waveFlagPrimary[4]\n1,4,1,1\nwaveHs[4]\n1,1,1,1\nwaveTp[4]\n1,1,1,1\nwaveDp[4]\n1,1,1,1"
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".das"):
+            return httpx.Response(200, text=meta)
+        if request.url.path.endswith(".ascii") and case != "missing":
+            return httpx.Response(200, text="invalid" if case == "rejected" else values)
+        if request.url.path == "/alerts/active":
+            alert = ALERT | {
+                "sent": now.isoformat(),
+                "effective": (start + 7 * H).isoformat(),
+                "expires": (start + 8 * H).isoformat(),
+            }
+            return httpx.Response(
+                200, json=json.loads(page(alert)) | {"updated": now.isoformat()}
+            )
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: now)
+        assert early.start == late.start == start
+        assert early.status == Status.UNKNOWN and late.status == Status.BLOCKED
+        assert not early.worst and not late.worst
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+        assert "SC150" not in db.execute("SELECT records FROM runs").fetchone()[0]
+        for result, length, covered in [(early, 6, 4), (late, 9, 6)]:
+            if case in {"missing", "rejected"}:
+                covered = 0
+            stored = json.loads(
+                db.execute(
+                    "SELECT details FROM results WHERE window=?", (result.window,)
+                ).fetchone()[0]
+            )
+            expected = f"{COVERAGE_LABEL} {result.window} | {case} | covered {covered * H} | uncovered {(length - covered) * H} | largest gap {(2 if covered else length) * H}"
+            assert expected in stored["diagnostics"]
+
+
+def test_sc150_diagnostic_preserves_nonexistent_window() -> None:
+    from swellbot.config import Window
+
+    now = datetime(2026, 3, 8, 8, tzinfo=UTC)
+    cfg = CFG.model_copy(update={"windows": (Window(start=2, end=3),)})
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(
+            transport=httpx.MockTransport(lambda _: httpx.Response(404))
+        ) as client,
+    ):
+        result = run_once(db, cfg, POINT, client, lambda: now)[0]
+        assert result.status == Status.UNKNOWN
+        assert "invalid elapsed window" in result.diagnostics[-1]

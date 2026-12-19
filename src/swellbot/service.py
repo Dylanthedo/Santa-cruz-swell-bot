@@ -15,7 +15,7 @@ from .evaluate import Result, evaluate
 from .geography import assess_area
 from .hazards import alert_pages, covers, empty_grid_intervals, grid_alerts
 from .history import open_history, save
-from .mop import samples
+from .mop import COVERAGE_LABEL, sample_coverage, samples
 from .normalize import buoy, grid, instant, tides
 from .providers import BUOYS, Point, collect
 
@@ -153,6 +153,8 @@ def run_once(
                 )
         except errors:
             failed.append(name)
+    spans = []
+    sample_state = "missing"
     missing = [key for key in ("mop_metadata", "mop") if key not in products]
     if missing:
         failed.extend(
@@ -169,12 +171,16 @@ def run_once(
                 metadata_retrieved=received["mop_metadata"],
             )
         except errors:
+            sample_state = "rejected"
             failed.append("SC150 inconsistent or invalid evidence, pairing rejected")
         else:
+            sample_state = "available"
+            spans = [(r.valid_from, r.valid_until) for r in modeled]
             diagnostics.append("SC150 model run pairing unverified, context only")
             if now - modeled[0].metadata_created_at > timedelta(
                 minutes=cfg.mop_max_age_minutes
             ):
+                sample_state = "stale metadata"
                 failed.append("SC150 stale metadata")
             context["mop"] = json.dumps([r.model_dump(mode="json") for r in modeled])
     diagnostics.extend(
@@ -192,7 +198,17 @@ def run_once(
     )
     results = evaluate(rows, now, cfg, problems, location=point.key)
     for result in results:
-        result.diagnostics = (*diagnostics, *failed)
+        if result.start >= result.end:
+            detail = f"{COVERAGE_LABEL} {result.window} | invalid elapsed window"
+        else:
+            covered, uncovered, largest = sample_coverage(
+                result.start, result.end, spans
+            )
+            detail = (
+                f"{COVERAGE_LABEL} {result.window} | {sample_state} | "
+                f"covered {covered} | uncovered {uncovered} | largest gap {largest}"
+            )
+        result.diagnostics = (*diagnostics, *failed, detail)
         if any(
             event.valid_from < result.end and event.valid_until > result.start
             for event in grid_events
@@ -226,7 +242,11 @@ def monitor(path: Path, cfg: Settings, point: Point, repeat: bool) -> None:
                 if results:
                     print(
                         "Product diagnostics",
-                        ", ".join(results[0].diagnostics),
+                        ", ".join(
+                            d
+                            for d in results[0].diagnostics
+                            if not d.startswith(COVERAGE_LABEL)
+                        ),
                         flush=True,
                     )
                 for result in results:
@@ -234,6 +254,11 @@ def monitor(path: Path, cfg: Settings, point: Point, repeat: bool) -> None:
                         result.window,
                         result.status,
                         result.grid_hazard_check,
+                        *(
+                            d
+                            for d in result.diagnostics
+                            if d.startswith(COVERAGE_LABEL)
+                        ),
                         ", ".join(result.reasons),
                         flush=True,
                     )
