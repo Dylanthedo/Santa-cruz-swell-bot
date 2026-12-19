@@ -53,6 +53,32 @@ def interval(raw: str) -> tuple[datetime, datetime]:
     return start, start + timedelta(days=d, hours=h, minutes=m, seconds=s)
 
 
+def grid_properties(raw: str, findings: list[str] | None = None) -> dict:
+    """Discard every copy of repeated fields, keeping independent siblings."""
+    ambiguous = False
+
+    def members(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        nonlocal ambiguous
+        seen = set()
+        fields = {}
+        for name, value in pairs:
+            if name in seen:
+                ambiguous = True
+                fields.pop(name, None)
+            else:
+                fields[name] = value
+                seen.add(name)
+        return fields
+
+    data = json.loads(raw, object_pairs_hook=members)
+    if ambiguous and findings is not None:
+        findings.append("grid duplicate fields")
+    props = data.get("properties")
+    if not isinstance(props, dict):
+        raise ValueError("Unavailable grid properties")
+    return props
+
+
 def grid(
     raw: str,
     retrieved: datetime,
@@ -60,7 +86,7 @@ def grid(
     location: str | None = None,
     findings: list[str] | None = None,
 ) -> list[MarineForecast]:
-    props = json.loads(raw)["properties"]
+    props = grid_properties(raw, findings)
     issued = instant(props["updateTime"])
     records = []
     errors = []

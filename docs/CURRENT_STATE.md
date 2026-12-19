@@ -1,9 +1,9 @@
 # SwellBot checkpoint
 
-Phase 26 · Check candidate evidence dates per Pacific window · Issue #35 on codex/phase-26-window-dates from codex/phase-22-grid-identity at bcac2d8. Keep poll and target date limits separate in stored results, CLI, reports and dashboard. Tested inclusive dates over spring DST, future and missing evidence, mismatched geography, legacy results and afternoon warning precedence. Date coverage cannot establish permission.
+Phase 34 · Reject ambiguous grid fields before attribution · Issue #52 on codex/phase-34-grid-json from codex/phase-26-window-dates at 2f72e13. Reproduced nine failures. Discard repeated grid fields regardless of order. Keep intact sibling layers, regional safeguards and independent afternoon warnings. Duplicate hazard intervals cannot establish clearance.
 
-Phase 25 draft #37 builds on #31. Next #36 on #19. No known outstanding review corrections. Check remote heads before editing.
+Next #53 from #50 and #54 from #23. Check remote heads and feedback before editing. No unresolved findings known at this checkpoint.
 
-Phase 9 PR #2 supports the roadmap and Phases 10–17 in drafts #11–19. The Phase 17 baseline is 0243089. Parallel topics include Phase 18 model provenance (#23), Phase 19 benchmark diagnostics (#24), Phase 21 warning identity (#27) and Phase 22 grid validation (#28). See docs/PROGRESS.md for review history.
+Phase 9 PR #2 supports roadmap and Phases 10–17 in drafts #11–19. Subsequent independent drafts include #23–24, #27–28, #31–33, #37–39 and #43–45. Phase 31 #49 builds on #43, Phase 32 #50 on #44 and Phase 33 #51 on #45. See docs/PROGRESS.md for review history.
 
-Operator boundaries, model-run verification and comprehensive hazard coverage remain unresolved. Keep the experimental live gate, both Pacific windows and offline delivery. No merge or release authorized.
+Operator boundaries, model-run verification and comprehensive hazard coverage remain unresolved. Preserve both Pacific windows, the experimental live gate and offline delivery. No merge or release authorized.

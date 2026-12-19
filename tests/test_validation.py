@@ -625,3 +625,104 @@ def test_grid_attribution(identity: dict, problem: str | None) -> None:
                 early.grid_hazard_check == "grid hazard layer checked, no listed event"
             )
         assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "properties",
+        "gridX",
+        "updateTime",
+        "values",
+        "value",
+        "validTime",
+        "uom",
+        "clean",
+    ],
+)
+def test_duplicate_grid_fields(case: str, reverse: bool) -> None:
+    span = NOW.isoformat() + "/PT7H"
+    event = [{"phenomenon": "GL", "significance": "W"}]
+    morning = {"validTime": span, "value": []}
+    afternoon = {"validTime": (NOW + 8 * H).isoformat() + "/PT1H", "value": event}
+    wind = {"uom": "wmoUnit:km_h-1", "values": [{"validTime": span, "value": 3}]}
+    props = {
+        "gridId": "MTR",
+        "gridX": 91,
+        "gridY": 65,
+        "updateTime": NOW.isoformat(),
+        "hazards": {"values": [morning, afternoon]},
+        "windSpeed": wind,
+        "windGust": wind,
+    }
+    raw = json.dumps({"properties": props})
+    if case != "clean":
+        good, bad = {
+            "properties": (props, {}),
+            "gridX": (91, 99),
+            "updateTime": (NOW.isoformat(), "PRIVATE_MARKER"),
+            "values": ([morning, afternoon], []),
+            "value": ([], event),
+            "validTime": (span, "PRIVATE_MARKER"),
+            "uom": (wind["uom"], "PRIVATE_MARKER"),
+        }[case]
+        key = json.dumps(case) + ": "
+        pair = [key + json.dumps(v) for v in (good, bad)]
+        raw = raw.replace(pair[0], ", ".join(reversed(pair) if reverse else pair), 1)
+
+    def send(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/points/"):
+            return httpx.Response(
+                200,
+                json={
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": [POINT.longitude, POINT.latitude],
+                    },
+                    "properties": {"forecastGridData": NWS + "/gridpoints/MTR/91,65"},
+                },
+            )
+        if request.url.path.startswith("/gridpoints/"):
+            return httpx.Response(200, text=raw)
+        if request.url.path == "/alerts/active":
+            cap = ALERT | {
+                "event": "Storm Warning",
+                "effective": (NOW + 8 * H).isoformat(),
+                "expires": (NOW + 9 * H).isoformat(),
+            }
+            return httpx.Response(200, text=page(cap))
+        return httpx.Response(404)
+
+    with (
+        closing(open_history(Path(":memory:"))) as db,
+        httpx.Client(transport=httpx.MockTransport(send)) as client,
+    ):
+        early, late, *_ = run_once(db, CFG, POINT, client, lambda: NOW)
+        assert early.status == Status.UNKNOWN and late.status == Status.BLOCKED
+        assert "Storm Warning" in late.reasons
+        assert ("Gale Warning" in late.reasons) == (
+            case in {"gridX", "value", "validTime", "uom", "clean"}
+        )
+        assert ("no listed event" in str(early.grid_hazard_check)) == (
+            case in {"uom", "clean"}
+        )
+        assert ("wind_knots" in early.worst) == (
+            case in {"values", "value", "validTime", "clean"}
+        )
+        assert ("gust_knots" in early.worst) == (
+            case not in {"properties", "gridX", "updateTime"}
+        )
+        failures, records = db.execute("SELECT failures,records FROM runs").fetchone()
+        assert ("grid duplicate fields" in json.loads(failures)) == (case != "clean")
+        assert "PRIVATE_MARKER" not in failures + records + str(early.diagnostics)
+        if case == "gridX":
+            assert all(
+                r["location"] is None
+                for r in json.loads(records)
+                if r["source"].startswith("NWS grid")
+            )
+        assert db.execute(
+            "SELECT status FROM results ORDER BY start,end LIMIT 2"
+        ).fetchall() == [("UNKNOWN",), ("BLOCKED",)]
+        assert db.execute("SELECT count(*) FROM outbox").fetchone() == (0,)

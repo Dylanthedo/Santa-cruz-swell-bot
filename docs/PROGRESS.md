@@ -66,3 +66,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - Phase 22 #26 on 0243089. Reproduced incorrect partial identity handling. Compare supplied grid coordinates and office with validated discovery. Missing or consistent partial identity retains positive regional warnings only, without point attribution. Invalid or contradictory identities retain raw evidence and diagnostic context only. No unverified grid can clear hazards. Independent afternoon CAP evidence remains BLOCKED only for the longer window. PR #24 review PRR_kwDOWWagPs8AAAABffD0Pg on 6cce668 addressed by 33b1925.
 
 - #35 · Phase 26 · Check candidate evidence dates per Pacific window on bcac2d8. Keep poll and target date limits separate in stored results, CLI, reports and dashboard. Tested inclusive dates over spring DST, future and missing evidence, mismatched geography, legacy results and afternoon warning precedence. Date coverage cannot establish permission. 191 offline tests and both Ruff checks passed.
+
+- PR #50 PRR_kwDOWWagPs8AAAABfridpA at 39c319b and #51 PRR_kwDOWWagPs8AAAABfri-0A at 1f22c5a confirmed the prior receipt and interval fixes.
+
+- #52 · Phase 34 · Reject ambiguous grid fields before attribution on 2f72e13. Reproduced nine failures. Discard repeated grid fields regardless of order. Keep intact sibling layers, regional safeguards and independent afternoon warnings. Duplicate hazard intervals cannot establish clearance. 207 offline tests and both Ruff checks passed.
