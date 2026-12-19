@@ -84,3 +84,7 @@ Find the correction SHA with `git log -S '<review ID>' -- docs/PROGRESS.md` for 
 - Reviews #37 PRR_kwDOWWagPs8AAAABflFYPQ (cea9999), #38 PRR_kwDOWWagPs8AAAABflCWrw (2f72e13) and #39 PRR_kwDOWWagPs8AAAABflHEMw (91d4bac) confirmed no outstanding correction.
 
 - #40 · Phase 28 · Reject malformed CAP operation fields on cea9999. Reproduced 56 failures. Null or omitted optional timestamps retain fallback behavior. Malformed intervals cannot supply a warning or remove a predecessor. Padded operation IDs cannot retire warnings. Tested both scopes, page orders and afternoon-only overlap. 543 offline tests and both Ruff checks passed.
+
+- PR #45 follow-up PRR_kwDOWWagPs8AAAABfrOZ0A on fc57565 confirmed strict polling interval validation. No remaining finding.
+
+- #46 · Phase 31 · Reject duplicate JSON fields in marine alert queries on 07d530e. Reproduced 28 failures. Reject ambiguous pagination and disable lifecycle removal across affected queries while preserving independent positive features. Raw offline fixtures cover both field orders, page layouts, scopes and windows. 592 offline tests and both Ruff checks passed.

@@ -13,7 +13,13 @@ import httpx
 from .config import Settings
 from .evaluate import Result, evaluate
 from .geography import assess_area
-from .hazards import alert_pages, covers, empty_grid_intervals, grid_alerts
+from .hazards import (
+    alert_pages,
+    covers,
+    decode_alert_page,
+    empty_grid_intervals,
+    grid_alerts,
+)
 from .history import open_history, save
 from .mop import samples
 from .normalize import buoy, grid, instant, tides
@@ -61,12 +67,11 @@ def run_once(
             if name.split(":")[0] != scope:
                 continue
             try:
-                page = json.loads(raw)
-                if page["type"] != "FeatureCollection" or not isinstance(
-                    page["features"], list
-                ):
-                    raise ValueError
+                page, ambiguous = decode_alert_page(raw)
                 pages.append((raw, received[name], name))
+                if ambiguous:
+                    failed.append(name + " ambiguous alert fields")
+                    continue
                 # Keep usable positive features even in a damaged collection.
                 if any(
                     not isinstance(feature, dict)

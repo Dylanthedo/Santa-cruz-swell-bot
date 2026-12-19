@@ -23,9 +23,49 @@ SIGNIFICANT = {
 }
 
 
+_DUPLICATE = object()
+
+
+def _members(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields: dict[str, object] = {}
+    for key, value in pairs:
+        fields[key] = _DUPLICATE if key in fields else value
+    return fields
+
+
+def _ambiguous(value: object) -> bool:
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if item is _DUPLICATE:
+            return True
+        if isinstance(item, dict):
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+    return False
+
+
+def decode_alert_page(raw: str) -> tuple[dict, bool]:
+    """Keep independent features while disqualifying ambiguous lifecycle evidence."""
+    page = json.loads(raw, object_pairs_hook=_members)
+    if (
+        not isinstance(page, dict)
+        or page.get("type") != "FeatureCollection"
+        or not isinstance(page.get("features"), list)
+    ):
+        raise ValueError("Unexpected alert feed")
+    ambiguous = _ambiguous(page)
+    if ambiguous:
+        page["features"] = [f for f in page["features"] if not _ambiguous(f)]
+        if _ambiguous(page.get("pagination")):
+            page["pagination"] = _DUPLICATE
+    return page, ambiguous
+
+
 def alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
     rows, bad = alert_pages([(raw, retrieved, "alerts")], None, retrieved)
-    return rows, bad or bool(json.loads(raw).get("pagination"))
+    return rows, bad or decode_alert_page(raw)[0].get("pagination") is not None
 
 
 def _reference_ids(
@@ -83,15 +123,13 @@ def alert_pages(
     rows = []
     identities: dict[str, dict | None] = {}
     operations: list[tuple[dict, datetime]] = []
+    ambiguous = False
     for raw, retrieved, product in pages:
         fresh = fresh_pages is None or product in fresh_pages
         if not fresh:
             incomplete = True
-        data = json.loads(raw)
-        if data["type"] != "FeatureCollection" or not isinstance(
-            data["features"], list
-        ):
-            raise ValueError("Unexpected alert feed")
+        data, duplicate = decode_alert_page(raw)
+        ambiguous |= duplicate
         for feature in data["features"]:
             try:
                 p = feature["properties"]
@@ -161,6 +199,8 @@ def alert_pages(
                     operations.append((p, sent))
             except (AttributeError, TypeError, ValueError, KeyError, OverflowError):
                 incomplete = True
+    if ambiguous:
+        return [row for _, row in rows], True
     # Later pages can supply a predecessor or reveal a conflicting duplicate.
     replaced: set[str] = set()
     for message, sent in operations:
