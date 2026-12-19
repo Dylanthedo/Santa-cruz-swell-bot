@@ -52,7 +52,7 @@ def benchmark_geography(raw: str) -> bool:
 
     try:
         products = json.loads(raw)
-        discovery = json.loads(products["point"])
+        discovery = json.loads(products["point"], object_pairs_hook=_unique)
         props = discovery["properties"]
         grid = json.loads(products["grid"])["properties"]
         return (
