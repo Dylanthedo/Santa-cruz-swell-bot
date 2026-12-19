@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 
 from .models import MarineForecast
-from .normalize import instant
+from .normalize import grid_properties, instant
 
 SIGNIFICANT = {
     "Small Craft Advisory",
@@ -154,7 +154,7 @@ GRID_EVENTS = {
 def grid_alerts(raw: str, retrieved: datetime) -> tuple[list[MarineForecast], bool]:
     from .normalize import interval
 
-    props = json.loads(raw)["properties"]
+    props = grid_properties(raw)
     issued = instant(props["updateTime"])
     rows = []
     incomplete = False
@@ -189,7 +189,9 @@ def empty_grid_intervals(raw: str) -> list[tuple[datetime, datetime]]:
     from .normalize import interval
 
     spans = []
-    for item in json.loads(raw)["properties"]["hazards"]["values"]:
+    props = grid_properties(raw)
+    instant(props["updateTime"])
+    for item in props["hazards"]["values"]:
         try:
             if item["value"] == []:
                 spans.append(interval(item["validTime"]))

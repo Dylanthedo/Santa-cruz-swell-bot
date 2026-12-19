@@ -17,7 +17,7 @@ from .geography import area_dates, assess_area
 from .hazards import alert_pages, covers, empty_grid_intervals, grid_alerts
 from .history import open_history, save
 from .mop import samples
-from .normalize import buoy, grid, instant, tides
+from .normalize import buoy, grid, grid_properties, instant, tides
 from .providers import BUOYS, Point, collect
 
 
@@ -122,7 +122,7 @@ def run_once(
         raw = products["grid"]
         stamp = received["grid"]
         try:
-            props = json.loads(raw)["properties"]
+            props = grid_properties(raw, failed)
             expected = json.loads(products["point"])["properties"]["forecastGridData"]
             problem = _grid_problem(props, expected)
             if problem:
